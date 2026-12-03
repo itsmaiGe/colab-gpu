@@ -54,14 +54,14 @@ type GPUSpec struct {
 // Note: G4, H100, and L4 only exist in a single built-in high-RAM shape on Colab;
 // sending shape=hm for them causes Google /tun/m/assign to reject with HTTP 400.
 var gpuCatalog = []GPUSpec{
-	{ID: "AUTO", Label: "Auto (G4 → A100 → H100)", Variant: "GPU", Accelerator: "AUTO", HighMem: false},
-	{ID: "G4", Label: "G4 · 96 GB (RTX PRO 6000)", Variant: "GPU", Accelerator: "G4", HighMem: false, VRAMGB: 96, EstCUHour: 7.0},
+	{ID: "AUTO", Label: "Auto (G4 → A100 → H100)", Variant: "GPU", Accelerator: "AUTO"},
+	{ID: "G4", Label: "G4 · 96 GB (RTX PRO 6000)", Variant: "GPU", Accelerator: "G4", VRAMGB: 96, EstCUHour: 7.0},
 	{ID: "A100_HM", Label: "A100 High-RAM · 80 GB", Variant: "GPU", Accelerator: "A100", HighMem: true, VRAMGB: 80, EstCUHour: 6.9},
-	{ID: "A100", Label: "A100 · 40–80 GB", Variant: "GPU", Accelerator: "A100", HighMem: false, VRAMGB: 40, EstCUHour: 6.9},
-	{ID: "H100", Label: "H100 · 80 GB", Variant: "GPU", Accelerator: "H100", HighMem: false, VRAMGB: 80, EstCUHour: 11.7},
-	{ID: "L4", Label: "L4 · 24 GB", Variant: "GPU", Accelerator: "L4", HighMem: false, VRAMGB: 24, EstCUHour: 4.8},
-	{ID: "T4", Label: "T4 · 16 GB", Variant: "GPU", Accelerator: "T4", HighMem: false, VRAMGB: 16, EstCUHour: 1.9},
-	{ID: "CPU", Label: "CPU · No GPU", Variant: "DEFAULT", Accelerator: "", HighMem: false, VRAMGB: 0, EstCUHour: 0.08},
+	{ID: "A100", Label: "A100 · 40–80 GB", Variant: "GPU", Accelerator: "A100", VRAMGB: 40, EstCUHour: 6.9},
+	{ID: "H100", Label: "H100 · 80 GB", Variant: "GPU", Accelerator: "H100", VRAMGB: 80, EstCUHour: 11.7},
+	{ID: "L4", Label: "L4 · 24 GB", Variant: "GPU", Accelerator: "L4", VRAMGB: 24, EstCUHour: 4.8},
+	{ID: "T4", Label: "T4 · 16 GB", Variant: "GPU", Accelerator: "T4", VRAMGB: 16, EstCUHour: 1.9},
+	{ID: "CPU", Label: "CPU · No GPU", Variant: "DEFAULT", EstCUHour: 0.08},
 }
 
 // autoGPUOrder defines the default GPU fallback sequence when GPU == "AUTO".
@@ -103,30 +103,22 @@ func writeFileAtomic0600(dir, path string, data []byte) error {
 		return err
 	}
 	tmp := f.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmp)
-		}
-	}()
-	if err := f.Chmod(0o600); err != nil {
-		_ = f.Close()
+	err = f.Chmod(0o600)
+	if err == nil {
+		_, err = f.Write(data)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return err
-	}
-	cleanup = false
 	return os.Chmod(path, 0o600)
 }

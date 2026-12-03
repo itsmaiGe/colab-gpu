@@ -6,7 +6,7 @@ const panelHTML = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Colab GPU</title>
-<!-- Standalone fallback stylesheet (automatically removed once CPA host stylesheet is adopted) -->
+<!-- Standalone fallback; removed once the CPA host stylesheet is adopted -->
 <style id="cpa-fallback">
 :root {
   --bg-secondary: #efece5;
@@ -109,7 +109,7 @@ body { margin: 0; background: var(--bg-secondary); color: var(--text-primary); f
 .modal-body { padding: 20px 22px; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--border-color); }
 </style>
-<!-- Live CPA host stylesheet & theme adoption (runs before first paint) -->
+<!-- Adopt the CPA host stylesheet and theme before first paint -->
 <script>
 (function adoptCPAHost() {
   var fallback = document.getElementById('cpa-fallback');
@@ -133,7 +133,7 @@ body { margin: 0; background: var(--bg-secondary); color: var(--text-primary); f
         attributes: true,
         attributeFilter: ['data-theme']
       });
-      // Dynamically measure CPA floating top header so future CPA versions never overlap
+      // Measure CPA's floating header so the panel never slides under it
       var syncOffset = function() {
         var top = 70;
         var hdr = pDoc.querySelector('.main-header .header-actions') || pDoc.querySelector('.main-header');
@@ -156,7 +156,7 @@ body { margin: 0; background: var(--bg-secondary); color: var(--text-primary); f
   } catch (e) {}
 })();
 </script>
-<!-- Minimal plugin-scoped layout glue (all base components come directly from CPA's stylesheet) -->
+<!-- Plugin layout; base components come from CPA's stylesheet -->
 <style id="colab-layout">
 html { height: auto !important; min-height: 100%; overflow-y: auto !important; }
 body { height: auto !important; min-height: 100vh !important; overflow: visible !important; }
@@ -171,7 +171,7 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
 .colab-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 640px) { .colab-grid { grid-template-columns: 1fr; } }
 .colab-input { height: 38px !important; padding: 0 12px !important; font-size: 13.5px !important; }
-/* CPA-style button + floating menu dropdown (avoids Chromium native select double/edge arrows) */
+/* Button + floating menu dropdown (a native select draws double arrows in Chromium) */
 .colab-dropdown { position: relative; width: 100%; }
 .colab-dropdown-trigger { width: 100%; height: 38px !important; padding: 0 12px !important; font-size: 13.5px !important; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; }
 .colab-dropdown-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -199,7 +199,7 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
 .colab-link a:hover { text-decoration: underline; }
 .colab-toast { position: fixed; bottom: 22px; right: 22px; max-width: min(460px, calc(100vw - 44px)); padding: 10px 14px; border-radius: 8px; background: var(--text-primary); color: var(--bg-primary); font-size: 13px; font-weight: 500; line-height: 1.45; word-break: break-word; opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity .18s, transform .18s; z-index: 2500; }
 .colab-toast.show { opacity: 1; transform: translateY(0); }
-/* Responsive fixed-pixel Compute Units activity heatmap (react-activity-calendar / kibo-ui geometry) */
+/* Compute Units heatmap */
 :root {
   --colab-hm-0: #e7e5de;
   --colab-hm-border: rgba(27, 31, 35, 0.08);
@@ -229,7 +229,6 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
 <body>
 <main class="main-content colab-shell">
   <div class="stack">
-    <!-- Native CPA Left-Aligned Page Header -->
     <header class="colab-header">
       <div class="colab-title-row">
         <h1>Colab GPU</h1>
@@ -239,26 +238,25 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
       </div>
       <div class="colab-toolbar">
         <button type="button" id="btnOAuth" class="btn btn-secondary btn-sm" onclick="openOAuthModal()">OAuth</button>
-        <button type="button" id="btnKey" class="btn btn-secondary btn-sm" onclick="openKeyModal()"></button>
+        <button type="button" id="btnKey" data-i18n="key" class="btn btn-secondary btn-sm" onclick="openKeyModal()"></button>
         <button type="button" id="btnCleanup" class="btn btn-ghost btn-sm" onclick="cleanupOrphans()"></button>
       </div>
     </header>
 
-    <!-- Stage 1: GPU Instance Card -->
+    <!-- Stage 1: GPU instance -->
     <section class="card">
       <div class="card-header">
-        <span id="lblVmCard" class="title"></span>
+        <span data-i18n="vmCard" class="title"></span>
         <div class="item-actions">
-          <button type="button" id="btnCancelVm" class="btn btn-danger btn-sm colab-hidden" onclick="stopVM()"></button>
-          <button type="button" id="btnStopVm" class="btn btn-danger btn-sm colab-hidden" onclick="stopVM()"></button>
+          <button type="button" id="btnCancelVm" data-i18n="cancelVm" class="btn btn-danger btn-sm colab-hidden" onclick="stopVM()"></button>
+          <button type="button" id="btnStopVm" data-i18n="stopVm" class="btn btn-danger btn-sm colab-hidden" onclick="stopVM()"></button>
         </div>
       </div>
 
-      <!-- VM Stopped Form: pick GPU + idle shutdown and boot immediately (no model required!) -->
       <div id="vmForm">
         <div class="colab-grid">
           <div class="form-group" style="margin-bottom:0">
-            <label id="lblGpu"></label>
+            <label data-i18n="gpu"></label>
             <div id="gpuDropdown" class="colab-dropdown">
               <input id="gpuSelect" type="hidden" value="AUTO">
               <button type="button" id="gpuTrigger" class="input colab-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" onclick="toggleDropdown('gpuDropdown')">
@@ -269,16 +267,15 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
             </div>
           </div>
           <div class="form-group" style="margin-bottom:0">
-            <label id="lblIdleMin" for="idleInput"></label>
+            <label data-i18n="idleMin" for="idleInput"></label>
             <input id="idleInput" class="input colab-input colab-mono" type="number" min="0" max="720" value="">
           </div>
         </div>
         <div class="colab-foot">
-          <button type="button" id="btnStartVm" class="btn btn-primary" onclick="startVM()"></button>
+          <button type="button" id="btnStartVm" data-i18n="startVm" class="btn btn-primary" onclick="startVM()"></button>
         </div>
       </div>
 
-      <!-- VM Booting Row -->
       <div id="vmBootRow" class="item-row colab-hidden">
         <div class="item-meta">
           <div class="item-title" style="display:flex;align-items:center;gap:8px">
@@ -289,7 +286,6 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
         </div>
       </div>
 
-      <!-- VM Active Hardware Row -->
       <div id="vmActiveRow" class="item-row colab-hidden">
         <div class="item-meta">
           <div id="vmHwName" class="item-title">--</div>
@@ -299,32 +295,28 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
       </div>
     </section>
 
-    <!-- Stage 2: Model Serving Card (load / hot-switch / unload on the live GPU VM) -->
+    <!-- Stage 2: model service (load / hot-switch / unload on the live VM) -->
     <section class="card">
       <div class="card-header">
-        <span id="lblModelCard" class="title"></span>
+        <span data-i18n="modelCard" class="title"></span>
         <div id="modelHeaderActions" class="item-actions colab-hidden">
-          <button type="button" id="btnSyncModels" class="btn btn-secondary btn-sm" onclick="syncModels()"></button>
-          <button type="button" id="btnStopModel" class="btn btn-danger btn-sm" onclick="stopModel()"></button>
+          <button type="button" id="btnSyncModels" data-i18n="resync" class="btn btn-secondary btn-sm" onclick="syncModels()"></button>
+          <button type="button" id="btnStopModel" data-i18n="unloadModel" class="btn btn-danger btn-sm" onclick="stopModel()"></button>
         </div>
       </div>
 
-      <!-- Shown while VM is not yet online -->
       <div id="modelEmpty" class="empty-state">
         <div class="empty-content">
           <div>
-            <div id="lblModelEmptyTitle" class="empty-title"></div>
-            <div id="lblModelEmptyDesc" class="empty-desc"></div>
+            <div data-i18n="modelEmptyTitle" class="empty-title"></div>
+            <div data-i18n="modelEmptyDesc" class="empty-desc"></div>
           </div>
         </div>
       </div>
 
-      <!-- Shown while VM is online (online / loading_model / ready) -->
       <div id="modelActiveArea" class="colab-hidden">
-        <!-- Live Registered Models (shown when phase == ready) -->
         <div id="liveModelsList" class="item-list colab-hidden" style="margin-bottom:16px"></div>
 
-        <!-- Model Loading Status (shown when phase == loading_model) -->
         <div id="modelLoadingRow" class="item-row colab-hidden" style="margin-bottom:16px">
           <div class="item-meta">
             <div class="item-title" style="display:flex;align-items:center;gap:8px">
@@ -334,14 +326,13 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
             <div id="modelLoadingSub" class="item-subtitle"></div>
           </div>
           <div class="item-actions">
-            <button type="button" id="btnCancelModel" class="btn btn-danger btn-sm" onclick="stopModel()"></button>
+            <button type="button" id="btnCancelModel" data-i18n="cancelModel" class="btn btn-danger btn-sm" onclick="stopModel()"></button>
           </div>
         </div>
 
-        <!-- Model Launch / Hot-Switch Form -->
         <div id="modelForm">
           <div class="form-group">
-            <label id="lblRunner"></label>
+            <label data-i18n="runner"></label>
             <div class="colab-runner-bar" role="tablist">
               <button type="button" data-runner="vllm" class="btn btn-sm btn-primary" onclick="setRunner('vllm')">vLLM</button>
               <button type="button" data-runner="sglang" class="btn btn-sm btn-secondary" onclick="setRunner('sglang')">SGLang</button>
@@ -351,30 +342,30 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
           </div>
 
           <div id="stdFields" class="form-group">
-            <label id="lblModel" for="modelInput"></label>
+            <label data-i18n="model" for="modelInput"></label>
             <input id="modelInput" class="input colab-input colab-mono" type="text" autocomplete="off">
           </div>
 
           <div id="customFields" class="colab-hidden">
             <div class="form-group">
-              <label id="lblCommand" for="cmdInput"></label>
+              <label data-i18n="cmd" for="cmdInput"></label>
               <input id="cmdInput" class="input colab-input colab-mono" type="text" autocomplete="off">
             </div>
             <div class="form-group">
-              <label id="lblCustomModel" for="customModelInput"></label>
+              <label data-i18n="customModel" for="customModelInput"></label>
               <input id="customModelInput" class="input colab-input colab-mono" type="text" autocomplete="off">
             </div>
           </div>
 
           <details id="advDetails" class="colab-details">
-            <summary id="advSummary"></summary>
+            <summary data-i18n="adv"></summary>
             <div class="colab-adv-body colab-grid">
               <div class="form-group" style="margin-bottom:0">
-                <label id="lblPort" for="portInput"></label>
+                <label data-i18n="port" for="portInput"></label>
                 <input id="portInput" class="input colab-input colab-mono" type="number" min="1" max="65535" value="8000">
               </div>
               <div class="form-group" style="margin-bottom:0">
-                <label id="lblModality"></label>
+                <label data-i18n="modality"></label>
                 <div id="modalityDropdown" class="colab-dropdown">
                   <input id="modalitySelect" type="hidden" value="chat">
                   <button type="button" id="modalityTrigger" class="input colab-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" onclick="toggleDropdown('modalityDropdown')">
@@ -385,11 +376,11 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
                 </div>
               </div>
               <div id="extraArgsField" class="form-group" style="margin-bottom:0">
-                <label id="lblExtraArgs" for="extraArgsInput"></label>
+                <label data-i18n="extraArgs" for="extraArgsInput"></label>
                 <input id="extraArgsInput" class="input colab-input colab-mono" type="text" autocomplete="off" placeholder="--max-model-len 65536">
               </div>
               <div class="form-group" style="margin-bottom:0">
-                <label id="lblHfToken" for="hfTokenInput"></label>
+                <label data-i18n="hfToken" for="hfTokenInput"></label>
                 <input id="hfTokenInput" class="input colab-input colab-mono" type="password" autocomplete="off" placeholder="hf_... (optional)">
               </div>
             </div>
@@ -402,10 +393,10 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
       </div>
     </section>
 
-    <!-- Compute Units Usage Analytics & Collapsible Session History Card -->
+    <!-- Compute Units usage -->
     <section id="usageCard" class="card">
       <div class="card-header">
-        <span id="lblUsageCard" class="title"></span>
+        <span data-i18n="usageCard" class="title"></span>
         <div id="usagePills" class="colab-pills" style="margin-top:0"></div>
       </div>
       <div id="usageChartWrap" class="colab-chart-wrap">
@@ -413,22 +404,22 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
         <div id="usageTip" class="colab-chart-tip colab-mono"></div>
       </div>
       <details id="usageDetails" class="colab-details colab-hidden">
-        <summary><span id="lblUsageDetails"></span> <span id="usageDetailsCount" class="pill colab-mono">0</span></summary>
+        <summary><span data-i18n="usageDetails"></span> <span id="usageDetailsCount" class="pill colab-mono">0</span></summary>
         <div id="usageSessions" class="item-list colab-session-list"></div>
       </details>
     </section>
 
-    <!-- Logs Card (hidden when empty) -->
+    <!-- Logs (hidden when empty) -->
     <section id="logsCard" class="card colab-hidden">
       <details id="logsDetails" class="colab-details" style="border-top:0;padding-top:0;margin-top:0">
-        <summary><span id="lblLogs"></span> <span id="logsCount" class="pill colab-mono">0</span></summary>
+        <summary><span data-i18n="logs"></span> <span id="logsCount" class="pill colab-mono">0</span></summary>
         <pre id="logBox" class="colab-log colab-mono"></pre>
       </details>
     </section>
   </div>
 </main>
 
-<!-- Native CPA Modals (explicit 520px width matching CPA's <Modal width={520}>) -->
+<!-- Modals (520px, like CPA's <Modal width={520}>) -->
 <div id="oauthModal" class="modal-overlay colab-hidden" onclick="if(event.target===this)closeModal('oauthModal')">
   <div class="modal colab-modal" role="dialog" aria-modal="true">
     <button type="button" class="modal-close-floating" onclick="closeModal('oauthModal')" aria-label="Close">
@@ -439,18 +430,18 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
     </div>
     <div class="modal-body">
       <div style="display:flex;gap:8px;margin-bottom:14px">
-        <button type="button" id="btnGenAuth" class="btn btn-primary btn-sm" style="flex:1" onclick="startOAuth()"></button>
-        <button type="button" id="btnDisconnect" class="btn btn-ghost btn-sm colab-hidden" style="color:var(--danger-color)" onclick="disconnectOAuth()"></button>
+        <button type="button" id="btnGenAuth" data-i18n="genAuth" class="btn btn-primary btn-sm" style="flex:1" onclick="startOAuth()"></button>
+        <button type="button" id="btnDisconnect" data-i18n="disconnect" class="btn btn-ghost btn-sm colab-hidden" style="color:var(--danger-color)" onclick="disconnectOAuth()"></button>
       </div>
       <div id="oauthLinkBox" class="colab-link colab-mono colab-hidden"></div>
       <div class="form-group" style="margin-bottom:0">
-        <label id="lblOauthCode" for="oauthCodeInput"></label>
+        <label data-i18n="oauthCode" for="oauthCodeInput"></label>
         <input id="oauthCodeInput" class="input colab-input colab-mono" type="text" autocomplete="off" placeholder="4/0A...">
       </div>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('oauthModal')" id="btnOauthCancel"></button>
-      <button type="button" class="btn btn-primary btn-sm" onclick="exchangeOAuth()" id="btnOauthSubmit"></button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('oauthModal')" data-i18n="cancel"></button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="exchangeOAuth()" id="btnOauthSubmit" data-i18n="submit"></button>
     </div>
   </div>
 </div>
@@ -461,17 +452,17 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
     </button>
     <div class="modal-header">
-      <h2 id="mKeyTitle" class="modal-title"></h2>
+      <h2 data-i18n="mgmtKeyTitle" class="modal-title"></h2>
     </div>
     <div class="modal-body">
       <div class="form-group" style="margin-bottom:0">
-        <label id="lblMgmtKey" for="mgmtKeyInput"></label>
+        <label data-i18n="mgmtKeyLabel" for="mgmtKeyInput"></label>
         <input id="mgmtKeyInput" class="input colab-input colab-mono" type="password" autocomplete="off">
       </div>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('keyModal')" id="btnKeyCancel"></button>
-      <button type="button" class="btn btn-primary btn-sm" onclick="saveMgmtKey()" id="btnKeySave"></button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('keyModal')" data-i18n="cancel"></button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="saveMgmtKey()" data-i18n="save"></button>
     </div>
   </div>
 </div>
@@ -489,11 +480,16 @@ const DEFAULT_GPUS = [
   { id: 'T4', label: 'T4 · 16 GB' },
   { id: 'CPU', label: 'CPU · No GPU' }
 ];
-
 const MODALITY_OPTIONS = [
   { id: 'chat', label: 'Chat / LLM (OpenAI)' },
   { id: 'image', label: 'Image (/v1/images/*)' }
 ];
+const PLACEHOLDERS = {
+  vllm: 'Qwen/Qwen3-32B',
+  sglang: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B',
+  ollama: 'gemma3:27b',
+  custom: 'python3 -m your_server --host 127.0.0.1 --port 8000'
+};
 
 const I18N = {
   zh: {
@@ -539,13 +535,7 @@ const I18N = {
     needModel: '请填写模型 ID', needCmd: '请填写启动命令',
     cleaned: n => n > 0 ? ('已清理 ' + n + ' 个残留实例') : '无残留实例',
     synced: '已同步实时模型',
-    oauthReady: '已连接 Google Colab', oauthDisconnected: '已断开授权',
-    placeholders: {
-      vllm: 'Qwen/Qwen3-32B',
-      sglang: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B',
-      ollama: 'gemma3:27b',
-      custom: 'python3 -m your_server --host 127.0.0.1 --port 8000'
-    }
+    oauthReady: '已连接 Google Colab', oauthDisconnected: '已断开授权'
   },
   en: {
     key: 'Key', cleanup: 'Cleanup Orphans',
@@ -590,84 +580,84 @@ const I18N = {
     needModel: 'Model ID is required', needCmd: 'Startup command is required',
     cleaned: n => n > 0 ? ('Cleaned ' + n + ' orphan VM(s)') : 'No orphan VMs',
     synced: 'Live models synced',
-    oauthReady: 'Connected to Google Colab', oauthDisconnected: 'Disconnected',
-    placeholders: {
-      vllm: 'Qwen/Qwen3-32B',
-      sglang: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B',
-      ollama: 'gemma3:27b',
-      custom: 'python3 -m your_server --host 127.0.0.1 --port 8000'
-    }
+    oauthReady: 'Connected to Google Colab', oauthDisconnected: 'Disconnected'
   }
 };
 
 const KEY_STORAGE = 'colab_gpu_mgmt_key';
 let lang = detectLang();
 let currentRunner = 'vllm';
-let lastState = null;
-let lastUsage = null;
-let lastUsageVersion = -1;
-let seenNoticeSeq = null;
-let pollTimer = null;
-let statusReqSeq = 0;
-let usageReqSeq = 0;
-let gpuOptions = DEFAULT_GPUS;
-let gpuOptionsSig = '';
-let idleTouched = false;
+let lastState = null, lastUsage = null, lastUsageVersion = -1, seenNoticeSeq = null;
+let pollTimer = null, statusReqSeq = 0, usageReqSeq = 0;
+let gpuOptionsSig = '', idleTouched = false;
+
+const $ = id => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle('colab-hidden', !on);
+const pad2 = n => String(n).padStart(2, '0');
 
 function detectLang() {
   try {
-    const saved = localStorage.getItem('cli-proxy-language') || '';
-    if (saved.toLowerCase().indexOf('en') !== -1) return 'en';
-    if (saved.toLowerCase().indexOf('zh') !== -1) return 'zh';
+    const saved = (localStorage.getItem('cli-proxy-language') || '').toLowerCase();
+    if (saved.indexOf('en') !== -1) return 'en';
+    if (saved.indexOf('zh') !== -1) return 'zh';
   } catch (e) {}
   return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
 function t(k) { return I18N[lang][k] || k; }
 
+function h(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function addPill(container, text, mono) {
+  container.appendChild(h('span', 'pill' + (mono ? ' colab-mono' : ''), text));
+}
+
+// One list row: title + subtitle on the left, a single action element on the right.
+function itemRow(title, titleCls, sub, action) {
+  const row = h('div', 'item-row'), meta = h('div', 'item-meta'), actions = h('div', 'item-actions');
+  meta.append(h('div', titleCls, title), h('div', 'item-subtitle', sub));
+  actions.appendChild(action);
+  row.append(meta, actions);
+  return row;
+}
+
 function closeAllDropdowns() {
   document.querySelectorAll('.colab-dropdown.open').forEach(d => {
     d.classList.remove('open');
-    const menu = d.querySelector('.colab-dropdown-menu');
-    const btn = d.querySelector('.colab-dropdown-trigger');
-    if (menu) menu.classList.add('colab-hidden');
-    if (btn) btn.setAttribute('aria-expanded', 'false');
+    d.querySelector('.colab-dropdown-menu').classList.add('colab-hidden');
+    d.querySelector('.colab-dropdown-trigger').setAttribute('aria-expanded', 'false');
   });
 }
 
 function toggleDropdown(id) {
-  const el = document.getElementById(id);
+  const el = $(id);
   const wasOpen = el.classList.contains('open');
   closeAllDropdowns();
-  if (!wasOpen) {
-    el.classList.add('open');
-    el.querySelector('.colab-dropdown-menu').classList.remove('colab-hidden');
-    el.querySelector('.colab-dropdown-trigger').setAttribute('aria-expanded', 'true');
-  }
+  if (wasOpen) return;
+  el.classList.add('open');
+  el.querySelector('.colab-dropdown-menu').classList.remove('colab-hidden');
+  el.querySelector('.colab-dropdown-trigger').setAttribute('aria-expanded', 'true');
 }
 
-function renderDropdown(dropId, inputId, labelId, menuId, options, selectedId) {
-  const input = document.getElementById(inputId);
-  const val = selectedId || input.value || (options[0] && options[0].id) || '';
-  input.value = val;
-  const active = options.find(o => o.id === val) || options[0];
-  if (active) {
-    input.value = active.id;
-    document.getElementById(labelId).textContent = active.label;
-  }
-  const menu = document.getElementById(menuId);
+function renderDropdown(name, options, selectedId) {
+  const input = $(name + 'Select');
+  const active = options.find(o => o.id === (selectedId || input.value)) || options[0];
+  input.value = active.id;
+  $(name + 'TriggerLabel').textContent = active.label;
+  const menu = $(name + 'Menu');
   menu.innerHTML = '';
   options.forEach(opt => {
-    const item = document.createElement('button');
+    const sel = opt.id === active.id;
+    const item = h('button', 'colab-dropdown-item' + (sel ? ' selected' : ''), opt.label);
     item.type = 'button';
-    item.className = 'colab-dropdown-item' + (opt.id === input.value ? ' selected' : '');
     item.setAttribute('role', 'option');
-    item.setAttribute('aria-selected', opt.id === input.value ? 'true' : 'false');
-    item.textContent = opt.label;
-    item.onclick = () => {
-      renderDropdown(dropId, inputId, labelId, menuId, options, opt.id);
-      closeAllDropdowns();
-    };
+    item.setAttribute('aria-selected', String(sel));
+    item.onclick = () => { renderDropdown(name, options, opt.id); closeAllDropdowns(); };
     menu.appendChild(item);
   });
 }
@@ -677,81 +667,37 @@ function populateGPUs(list) {
   const sig = JSON.stringify(next);
   if (sig === gpuOptionsSig) return; // rebuild the menu only when the catalog changes
   gpuOptionsSig = sig;
-  gpuOptions = next;
-  renderDropdown('gpuDropdown', 'gpuSelect', 'gpuTriggerLabel', 'gpuMenu', gpuOptions);
+  renderDropdown('gpu', next);
 }
 
 document.addEventListener('click', (ev) => {
   if (!ev.target.closest('.colab-dropdown')) closeAllDropdowns();
-  if (!ev.target.closest('#usageChartWrap')) {
-    const tip = document.getElementById('usageTip');
-    if (tip) tip.classList.remove('show');
-  }
+  if (!ev.target.closest('#usageChartWrap')) $('usageTip').classList.remove('show');
 });
 document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape') {
-    closeAllDropdowns();
-    closeModal('oauthModal');
-    closeModal('keyModal');
-  }
+  if (ev.key !== 'Escape') return;
+  closeAllDropdowns();
+  closeModal('oauthModal');
+  closeModal('keyModal');
 });
 window.addEventListener('storage', (ev) => {
   // Logged in to CPA in another tab: pick the new session up without a reload.
   if (ev.key === CPA_AUTH_STORAGE && getMgmtKey() && !lastState) refreshStatus(true);
-  if (ev.key === 'cli-proxy-language') {
-    const next = detectLang();
-    if (next !== lang) {
-      lang = next;
-      applyI18n();
-      if (lastUsage) renderUsage(lastUsage);
-    }
+  if (ev.key === 'cli-proxy-language' && detectLang() !== lang) {
+    lang = detectLang();
+    applyI18n();
+    if (lastUsage) renderUsage(lastUsage);
   }
 });
 
 function applyI18n() {
-  document.getElementById('btnKey').textContent = t('key');
-  document.getElementById('lblVmCard').textContent = t('vmCard');
-  document.getElementById('lblModelCard').textContent = t('modelCard');
-  document.getElementById('lblGpu').textContent = t('gpu');
-  document.getElementById('lblIdleMin').textContent = t('idleMin');
-  document.getElementById('btnStartVm').textContent = t('startVm');
-  document.getElementById('btnCancelVm').textContent = t('cancelVm');
-  document.getElementById('btnStopVm').textContent = t('stopVm');
-  document.getElementById('lblModelEmptyTitle').textContent = t('modelEmptyTitle');
-  document.getElementById('lblModelEmptyDesc').textContent = t('modelEmptyDesc');
-  document.getElementById('lblRunner').textContent = t('runner');
-  document.getElementById('lblModel').textContent = t('model');
-  document.getElementById('lblCommand').textContent = t('cmd');
-  document.getElementById('lblCustomModel').textContent = t('customModel');
-  document.getElementById('lblModality').textContent = t('modality');
-  document.getElementById('advSummary').textContent = t('adv');
-  document.getElementById('lblPort').textContent = t('port');
-  document.getElementById('lblExtraArgs').textContent = t('extraArgs');
-  document.getElementById('lblHfToken').textContent = t('hfToken');
-  document.getElementById('btnSyncModels').textContent = t('resync');
-  document.getElementById('btnStopModel').textContent = t('unloadModel');
-  document.getElementById('btnCancelModel').textContent = t('cancelModel');
-  document.getElementById('lblUsageCard').textContent = t('usageCard');
-  document.getElementById('lblUsageDetails').textContent = t('usageDetails');
-  document.getElementById('lblLogs').textContent = t('logs');
-  document.getElementById('mKeyTitle').textContent = t('mgmtKeyTitle');
-  document.getElementById('lblMgmtKey').textContent = t('mgmtKeyLabel');
-  document.getElementById('btnKeyCancel').textContent = t('cancel');
-  document.getElementById('btnKeySave').textContent = t('save');
-  document.getElementById('btnGenAuth').textContent = t('genAuth');
-  document.getElementById('btnDisconnect').textContent = t('disconnect');
-  document.getElementById('lblOauthCode').textContent = t('oauthCode');
-  document.getElementById('btnOauthCancel').textContent = t('cancel');
-  document.getElementById('btnOauthSubmit').textContent = t('submit');
-  document.getElementById('modelInput').placeholder = I18N[lang].placeholders[currentRunner] || '';
-  document.getElementById('cmdInput').placeholder = I18N[lang].placeholders.custom;
-  if (!lastState) {
-    document.getElementById('phaseBadge').textContent = t('phases').idle;
-    document.getElementById('btnCleanup').textContent = t('cleanup');
-    document.getElementById('btnStartModel').textContent = t('loadModel');
-  } else {
-    renderState(lastState);
-  }
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  $('modelInput').placeholder = PLACEHOLDERS[currentRunner] || '';
+  $('cmdInput').placeholder = PLACEHOLDERS.custom;
+  if (lastState) return renderState(lastState);
+  $('phaseBadge').textContent = t('phases').idle;
+  $('btnCleanup').textContent = t('cleanup');
+  $('btnStartModel').textContent = t('loadModel');
 }
 
 // CPA's own login. When "Remember password" is ticked at the CPA login page, the management
@@ -779,32 +725,25 @@ function getCPALoginKey() {
     if (!raw) return '';
     const parsed = JSON.parse(cpaDeobfuscate(raw));
     const st = parsed && parsed.state ? parsed.state : parsed;
-    const key = st && typeof st.managementKey === 'string' ? st.managementKey.trim() : '';
-    return key;
+    return st && typeof st.managementKey === 'string' ? st.managementKey.trim() : '';
   } catch (e) { return ''; }
 }
 
 function getSavedKey() {
   try {
-    return localStorage.getItem(KEY_STORAGE)
-      || sessionStorage.getItem('colab-gpu-cpa-mgmt-key')
-      || localStorage.getItem('colab-gpu-cpa-mgmt-key')
-      || '';
+    return localStorage.getItem(KEY_STORAGE) || sessionStorage.getItem('colab-gpu-cpa-mgmt-key')
+      || localStorage.getItem('colab-gpu-cpa-mgmt-key') || '';
   } catch (e) { return ''; }
 }
 
 // The CPA login wins over a key typed into this panel earlier; a key the server rejected is
 // skipped so a stale one never loops the key dialog.
 function getMgmtKey() {
-  const candidates = [getCPALoginKey(), getSavedKey()];
-  for (const k of candidates) {
-    if (k && !rejectedKeys.has(k)) return k;
-  }
-  return '';
+  return [getCPALoginKey(), getSavedKey()].find(k => k && !rejectedKeys.has(k)) || '';
 }
 
 function toast(msg, ms) {
-  const el = document.getElementById('toast');
+  const el = $('toast');
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(el._t);
@@ -833,35 +772,49 @@ async function api(path, opts) {
   return data;
 }
 
+// post runs one panel action: disables its button while in flight and toasts any error.
+async function post(btnId, path, body, done) {
+  const btn = $(btnId);
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    done(await api(path, { method: 'POST', body: JSON.stringify(body || {}) }));
+  } catch (e) {
+    const noCU = String(e.message).includes('no Colab Compute Units left');
+    toast(noCU ? t('noComputeUnits') : e.message, noCU ? 6000 : undefined);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function setRunner(r) {
   currentRunner = r;
   document.querySelectorAll('.colab-runner-bar button').forEach(b => {
-    const active = b.dataset.runner === r;
-    b.classList.toggle('btn-primary', active);
-    b.classList.toggle('btn-secondary', !active);
+    b.classList.toggle('btn-primary', b.dataset.runner === r);
+    b.classList.toggle('btn-secondary', b.dataset.runner !== r);
   });
   const isCustom = r === 'custom';
-  document.getElementById('stdFields').classList.toggle('colab-hidden', isCustom);
-  document.getElementById('customFields').classList.toggle('colab-hidden', !isCustom);
-  document.getElementById('extraArgsField').classList.toggle('colab-hidden', isCustom || r === 'ollama');
-  document.getElementById('modelInput').placeholder = I18N[lang].placeholders[r] || '';
-  const portEl = document.getElementById('portInput');
+  show('stdFields', !isCustom);
+  show('customFields', isCustom);
+  show('extraArgsField', !isCustom && r !== 'ollama');
+  $('modelInput').placeholder = PLACEHOLDERS[r] || '';
+  const portEl = $('portInput');
   if (!portEl.value || portEl.value === '8000' || portEl.value === '11434') {
     portEl.value = r === 'ollama' ? '11434' : '8000';
   }
 }
 
-function openModal(id) { document.getElementById(id).classList.remove('colab-hidden'); }
-function closeModal(id) { document.getElementById(id).classList.add('colab-hidden'); }
+function openModal(id) { show(id, true); }
+function closeModal(id) { show(id, false); }
 
 function openKeyModal() {
-  document.getElementById('mgmtKeyInput').value = getSavedKey();
+  $('mgmtKeyInput').value = getSavedKey();
   openModal('keyModal');
-  setTimeout(() => document.getElementById('mgmtKeyInput').focus(), 40);
+  setTimeout(() => $('mgmtKeyInput').focus(), 40);
 }
 
 function saveMgmtKey() {
-  const v = document.getElementById('mgmtKeyInput').value.trim();
+  const v = $('mgmtKeyInput').value.trim();
   try { localStorage.setItem(KEY_STORAGE, v); } catch (e) {}
   rejectedKeys.delete(v);
   closeModal('keyModal');
@@ -869,191 +822,119 @@ function saveMgmtKey() {
 }
 
 function openOAuthModal() {
-  document.getElementById('btnDisconnect').classList.toggle('colab-hidden', !(lastState && lastState.authorized));
+  show('btnDisconnect', lastState && lastState.authorized);
   openModal('oauthModal');
 }
 
-async function withBusy(btnId, fn) {
-  const btn = btnId ? document.getElementById(btnId) : null;
-  if (btn && btn.disabled) return;
-  if (btn) btn.disabled = true;
-  try {
-    return await fn();
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-
 function copyText(text) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    return navigator.clipboard.writeText(text).catch(() => copyTextFallback(text));
-  }
-  return copyTextFallback(text);
-}
-
-function copyTextFallback(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  try { document.execCommand('copy'); } catch (e) {}
-  document.body.removeChild(ta);
+  const fallback = () => {
+    const ta = h('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(fallback);
+  fallback();
   return Promise.resolve();
 }
 
-async function startOAuth() {
-  await withBusy('btnGenAuth', async () => {
-    try {
-      const res = await api('colab/oauth/start', { method: 'POST', body: '{}' });
-      if (!res.url || !String(res.url).startsWith('https://')) {
-        throw new Error('Invalid OAuth URL');
-      }
-      const box = document.getElementById('oauthLinkBox');
-      box.innerHTML = '';
-      const a = document.createElement('a');
-      a.href = res.url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = res.url;
-      box.appendChild(a);
-      box.classList.remove('colab-hidden');
-    } catch (e) { toast(e.message); }
+function startOAuth() {
+  post('btnGenAuth', 'colab/oauth/start', null, res => {
+    if (!res.url || !String(res.url).startsWith('https://')) throw new Error('Invalid OAuth URL');
+    const a = h('a', '', res.url);
+    a.href = res.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    $('oauthLinkBox').replaceChildren(a);
+    show('oauthLinkBox', true);
   });
 }
 
-async function exchangeOAuth() {
-  const code = document.getElementById('oauthCodeInput').value.trim();
+function exchangeOAuth() {
+  const code = $('oauthCodeInput').value.trim();
   if (!code) return;
-  await withBusy('btnOauthSubmit', async () => {
-    try {
-      await api('colab/oauth/exchange', { method: 'POST', body: JSON.stringify({ code }) });
-      document.getElementById('oauthCodeInput').value = '';
-      document.getElementById('oauthLinkBox').classList.add('colab-hidden');
-      closeModal('oauthModal');
-      toast(t('oauthReady'));
-      refreshStatus(true);
-    } catch (e) { toast(e.message); }
+  post('btnOauthSubmit', 'colab/oauth/exchange', { code }, () => {
+    $('oauthCodeInput').value = '';
+    show('oauthLinkBox', false);
+    closeModal('oauthModal');
+    toast(t('oauthReady'));
+    refreshStatus(true);
   });
 }
 
-async function disconnectOAuth() {
-  await withBusy('btnDisconnect', async () => {
-    try {
-      await api('colab/oauth/disconnect', { method: 'POST', body: '{}' });
-      closeModal('oauthModal');
-      toast(t('oauthDisconnected'));
-      refreshStatus(true);
-    } catch (e) { toast(e.message); }
+function disconnectOAuth() {
+  post('btnDisconnect', 'colab/oauth/disconnect', null, () => {
+    closeModal('oauthModal');
+    toast(t('oauthDisconnected'));
+    refreshStatus(true);
   });
 }
 
-async function startVM() {
+function startVM() {
   // Left empty, the server applies the configured idle_shutdown_minutes.
-  const idleRaw = document.getElementById('idleInput').value;
-  const payload = { gpu: document.getElementById('gpuSelect').value || 'AUTO' };
+  const idleRaw = $('idleInput').value;
+  const payload = { gpu: $('gpuSelect').value || 'AUTO' };
   if (idleRaw !== '') payload.idle_minutes = Math.max(0, parseInt(idleRaw, 10) || 0);
-  await withBusy('btnStartVm', async () => {
-    try {
-      await api('colab/vm/start', { method: 'POST', body: JSON.stringify(payload) });
-      refreshStatus(false);
-    } catch (e) {
-      if (String(e.message).includes('no Colab Compute Units left')) toast(t('noComputeUnits'), 6000);
-      else toast(e.message);
-    }
-  });
+  post('btnStartVm', 'colab/vm/start', payload, () => refreshStatus(false));
 }
 
-async function stopVM() {
-  const activeBtn = (lastState && (lastState.phase === 'assigning' || lastState.phase === 'connecting')) ? 'btnCancelVm' : 'btnStopVm';
-  await withBusy(activeBtn, async () => {
-    try {
-      await api('colab/vm/stop', { method: 'POST', body: '{}' });
-      refreshStatus(true);
-    } catch (e) { toast(e.message); }
-  });
+function stopVM() {
+  const booting = lastState && (lastState.phase === 'assigning' || lastState.phase === 'connecting');
+  post(booting ? 'btnCancelVm' : 'btnStopVm', 'colab/vm/stop', null, () => refreshStatus(true));
 }
 
-async function startModel() {
+function startModel() {
   const isCustom = currentRunner === 'custom';
-  const port = parseInt(document.getElementById('portInput').value, 10) || (currentRunner === 'ollama' ? 11434 : 8000);
   const payload = {
     runner: currentRunner,
-    model: (isCustom ? document.getElementById('customModelInput').value : document.getElementById('modelInput').value).trim(),
-    command: isCustom ? document.getElementById('cmdInput').value.trim() : '',
-    port: port,
-    modality: document.getElementById('modalitySelect').value || 'chat',
-    extra_args: (isCustom || currentRunner === 'ollama') ? '' : document.getElementById('extraArgsInput').value.trim(),
-    hf_token: document.getElementById('hfTokenInput').value.trim()
+    model: $(isCustom ? 'customModelInput' : 'modelInput').value.trim(),
+    command: isCustom ? $('cmdInput').value.trim() : '',
+    port: parseInt($('portInput').value, 10) || (currentRunner === 'ollama' ? 11434 : 8000),
+    modality: $('modalitySelect').value || 'chat',
+    extra_args: (isCustom || currentRunner === 'ollama') ? '' : $('extraArgsInput').value.trim(),
+    hf_token: $('hfTokenInput').value.trim()
   };
-  if (!isCustom && !payload.model) { toast(t('needModel')); return; }
-  if (isCustom && !payload.command) { toast(t('needCmd')); return; }
-  await withBusy('btnStartModel', async () => {
-    try {
-      await api('colab/model/start', { method: 'POST', body: JSON.stringify(payload) });
-      document.getElementById('hfTokenInput').value = '';
-      refreshStatus(false);
-    } catch (e) { toast(e.message); }
+  if (!isCustom && !payload.model) return toast(t('needModel'));
+  if (isCustom && !payload.command) return toast(t('needCmd'));
+  post('btnStartModel', 'colab/model/start', payload, () => {
+    $('hfTokenInput').value = '';
+    refreshStatus(false);
   });
 }
 
-async function stopModel() {
-  const activeBtn = (lastState && lastState.phase === 'loading_model') ? 'btnCancelModel' : 'btnStopModel';
-  await withBusy(activeBtn, async () => {
-    try {
-      await api('colab/model/stop', { method: 'POST', body: '{}' });
-      refreshStatus(true);
-    } catch (e) { toast(e.message); }
-  });
+function stopModel() {
+  const loading = lastState && lastState.phase === 'loading_model';
+  post(loading ? 'btnCancelModel' : 'btnStopModel', 'colab/model/stop', null, () => refreshStatus(true));
 }
 
-async function syncModels() {
-  await withBusy('btnSyncModels', async () => {
-    try {
-      await api('colab/sync-models', { method: 'POST', body: '{}' });
-      toast(t('synced'));
-      refreshStatus(false);
-    } catch (e) { toast(e.message); }
-  });
+function syncModels() {
+  post('btnSyncModels', 'colab/sync-models', null, () => { toast(t('synced')); refreshStatus(false); });
 }
 
-async function cleanupOrphans() {
-  await withBusy('btnCleanup', async () => {
-    try {
-      const res = await api('colab/cleanup', { method: 'POST', body: '{}' });
-      toast(t('cleaned')(res.cleaned || 0));
-      refreshStatus(true);
-    } catch (e) { toast(e.message); }
-  });
-}
-
-function addPill(container, text, mono) {
-  const sp = document.createElement('span');
-  sp.className = 'pill' + (mono ? ' colab-mono' : '');
-  sp.textContent = text;
-  container.appendChild(sp);
+function cleanupOrphans() {
+  post('btnCleanup', 'colab/cleanup', null, res => { toast(t('cleaned')(res.cleaned || 0)); refreshStatus(true); });
 }
 
 function renderState(s) {
   lastState = s;
   const p = s.phase || 'idle';
-  const vmBooting = (p === 'assigning' || p === 'connecting');
+  const vmBooting = p === 'assigning' || p === 'connecting';
+  const vmStopping = p === 'stopping';
   const vmAlive = !!s.vm_running;
-  const modelLoading = (p === 'loading_model');
-  const modelReady = (p === 'ready');
+  const modelLoading = p === 'loading_model';
+  const modelReady = p === 'ready';
 
-  // Header status badge (native CPA .status-badge — surfaces pending releases clearly)
-  const badge = document.getElementById('phaseBadge');
-  const pendingRel = (p === 'idle' && s.orphan_count > 0);
+  const badge = $('phaseBadge');
+  const pendingRel = p === 'idle' && s.orphan_count > 0;
   badge.textContent = pendingRel ? t('pendingRelease')(s.orphan_count) : (t('phases')[p] || p);
-  badge.className = 'status-badge ' + (
-    modelReady ? 'success'
-    : (p === 'online' || vmBooting || modelLoading || p === 'stopping' || pendingRel) ? 'warning'
-    : 'muted'
-  );
+  badge.className = 'status-badge ' + (modelReady ? 'success'
+    : (p === 'online' || vmBooting || modelLoading || vmStopping || pendingRel) ? 'warning' : 'muted');
 
-  // Transient notice toast: only shown for new events during this session, never resurrected on page refresh
+  // Notices are toasted only for new events in this session, never replayed on page refresh.
   const seq = s.notice_seq || 0;
   if (seenNoticeSeq === null) {
     seenNoticeSeq = seq;
@@ -1062,147 +943,98 @@ function renderState(s) {
     toast(s.notice, 5500);
   }
 
-  // CU balance pill
-  const cuPill = document.getElementById('cuPill');
-  if (s.ccu && typeof s.ccu.currentBalance === 'number') {
-    cuPill.textContent = s.ccu.currentBalance.toFixed(1) + ' CU'
+  const hasCU = s.ccu && typeof s.ccu.currentBalance === 'number';
+  if (hasCU) {
+    $('cuPill').textContent = s.ccu.currentBalance.toFixed(1) + ' CU'
       + (s.ccu.consumptionRateHourly > 0 ? (' · ' + s.ccu.consumptionRateHourly.toFixed(1) + '/h') : '');
-    cuPill.classList.remove('colab-hidden');
-  } else {
-    cuPill.classList.add('colab-hidden');
   }
+  show('cuPill', hasCU);
+  $('btnOAuth').textContent = s.authorized ? t('oauthConnected') : t('oauthMissing');
+  $('btnCleanup').textContent = s.orphan_count > 0 ? (t('cleanup') + ' · ' + t('pendingRelease')(s.orphan_count)) : t('cleanup');
+  $('extPill').textContent = s.external_vms > 0 ? t('externalVms')(s.external_vms) : '';
+  show('extPill', s.external_vms > 0);
 
-  document.getElementById('btnOAuth').textContent = s.authorized ? t('oauthConnected') : t('oauthMissing');
-  const cleanBtn = document.getElementById('btnCleanup');
-  cleanBtn.textContent = s.orphan_count > 0 ? (t('cleanup') + ' · ' + t('pendingRelease')(s.orphan_count)) : t('cleanup');
-  const extPill = document.getElementById('extPill');
-  extPill.textContent = s.external_vms > 0 ? t('externalVms')(s.external_vms) : '';
-  extPill.classList.toggle('colab-hidden', !(s.external_vms > 0));
+  // The idle field follows the configured default until the user edits it.
+  if (!idleTouched && typeof s.default_idle_minutes === 'number') $('idleInput').value = String(s.default_idle_minutes);
 
-  // Idle auto-stop field follows the configured default until the user edits it
-  const idleEl = document.getElementById('idleInput');
-  if (!idleTouched && typeof s.default_idle_minutes === 'number') idleEl.value = String(s.default_idle_minutes);
-
-  // Refresh usage history only when a new session was recorded
+  // Usage history is refetched only when a new session was recorded.
   const uVer = typeof s.usage_version === 'number' ? s.usage_version : 0;
   if (uVer !== lastUsageVersion) {
     lastUsageVersion = uVer;
     fetchUsage();
   }
-
-  // GPU catalog
   if (s.gpus && s.gpus.length) populateGPUs(s.gpus);
 
-  // Stage 1: GPU Instance Card
-  const vmStopping = (p === 'stopping');
-  document.getElementById('vmForm').classList.toggle('colab-hidden', vmBooting || vmAlive || vmStopping);
-  document.getElementById('vmBootRow').classList.toggle('colab-hidden', !vmBooting && !vmStopping);
-  document.getElementById('vmActiveRow').classList.toggle('colab-hidden', !vmAlive);
-  document.getElementById('btnCancelVm').classList.toggle('colab-hidden', !vmBooting);
-  document.getElementById('btnStopVm').classList.toggle('colab-hidden', !vmAlive);
-
+  // Stage 1: GPU instance
+  show('vmForm', !vmBooting && !vmAlive && !vmStopping);
+  show('vmBootRow', vmBooting || vmStopping);
+  show('vmActiveRow', vmAlive);
+  show('btnCancelVm', vmBooting);
+  show('btnStopVm', vmAlive);
   if (vmBooting || vmStopping) {
-    document.getElementById('vmBootText').textContent = vmStopping ? t('vmStopping') : (p === 'assigning' ? t('vmAssigning') : t('vmConnecting'));
-    document.getElementById('vmBootSub').textContent = s.gpu ? ('GPU: ' + s.gpu) : '';
+    $('vmBootText').textContent = vmStopping ? t('vmStopping') : (p === 'assigning' ? t('vmAssigning') : t('vmConnecting'));
+    $('vmBootSub').textContent = s.gpu ? ('GPU: ' + s.gpu) : '';
   }
-
   if (vmAlive) {
     const hw = s.hardware;
-    document.getElementById('vmHwName').textContent = (hw && hw.device_name) || s.gpu || 'Colab VM';
-    document.getElementById('vmHwEndpoint').textContent = s.endpoint ? ('Endpoint: ' + s.endpoint) : '';
-    const pills = document.getElementById('vmHwPills');
+    $('vmHwName').textContent = (hw && hw.device_name) || s.gpu || 'Colab VM';
+    $('vmHwEndpoint').textContent = s.endpoint ? ('Endpoint: ' + s.endpoint) : '';
+    const pills = $('vmHwPills');
     pills.innerHTML = '';
     if (s.gpu) addPill(pills, s.gpu, true);
     if (hw && hw.vram_total_mb > 0) {
       addPill(pills, (hw.vram_used_mb / 1024).toFixed(1) + ' / ' + (hw.vram_total_mb / 1024).toFixed(1) + ' GB VRAM', true);
       if (hw.temp_c > 0) addPill(pills, hw.temp_c + '°C · ' + hw.util_pct + '%', true);
     }
-    if (s.idle_minutes > 0 && s.idle_remaining_sec > 0) {
-      addPill(pills, t('idleLeft')(Math.ceil(s.idle_remaining_sec / 60)), false);
-    }
+    if (s.idle_minutes > 0 && s.idle_remaining_sec > 0) addPill(pills, t('idleLeft')(Math.ceil(s.idle_remaining_sec / 60)), false);
   }
 
-  // Stage 2: Model Service Card
-  document.getElementById('modelEmpty').classList.toggle('colab-hidden', vmAlive);
-  document.getElementById('modelActiveArea').classList.toggle('colab-hidden', !vmAlive);
-  document.getElementById('modelHeaderActions').classList.toggle('colab-hidden', !modelReady);
-  document.getElementById('modelLoadingRow').classList.toggle('colab-hidden', !modelLoading);
-  document.getElementById('modelForm').classList.toggle('colab-hidden', modelLoading);
-
+  // Stage 2: model service
+  show('modelEmpty', !vmAlive);
+  show('modelActiveArea', vmAlive);
+  show('modelHeaderActions', modelReady);
+  show('modelLoadingRow', modelLoading);
+  show('modelForm', !modelLoading);
   if (modelLoading) {
-    document.getElementById('modelLoadingText').textContent = t('modelLoading');
-    document.getElementById('modelLoadingSub').textContent = [s.runner, s.model, s.port ? (':' + s.port) : ''].filter(Boolean).join(' · ');
+    $('modelLoadingText').textContent = t('modelLoading');
+    $('modelLoadingSub').textContent = [s.runner, s.model, s.port ? (':' + s.port) : ''].filter(Boolean).join(' · ');
   }
-
-  const liveList = document.getElementById('liveModelsList');
-  if (modelReady && s.live_models && s.live_models.length) {
-    liveList.innerHTML = '';
-    s.live_models.forEach(m => {
-      const row = document.createElement('div');
-      row.className = 'item-row';
-      const meta = document.createElement('div');
-      meta.className = 'item-meta';
-      const title = document.createElement('div');
-      title.className = 'item-title colab-mono';
-      title.textContent = m.id;
-      const sub = document.createElement('div');
-      sub.className = 'item-subtitle';
-      sub.textContent = [s.runner, s.port ? ('127.0.0.1:' + s.port) : '', m.type].filter(Boolean).join(' · ');
-      meta.appendChild(title);
-      meta.appendChild(sub);
-
-      const actions = document.createElement('div');
-      actions.className = 'item-actions';
-      const cpBtn = document.createElement('button');
-      cpBtn.type = 'button';
-      cpBtn.className = 'btn btn-secondary btn-sm';
-      cpBtn.textContent = t('copyId');
-      cpBtn.onclick = () => {
-        copyText(m.id).then(() => toast(t('copied') + ': ' + m.id));
-      };
-      actions.appendChild(cpBtn);
-
-      row.appendChild(meta);
-      row.appendChild(actions);
-      liveList.appendChild(row);
-    });
-    liveList.classList.remove('colab-hidden');
-  } else {
-    liveList.classList.add('colab-hidden');
+  const hasLive = modelReady && s.live_models && s.live_models.length;
+  if (hasLive) {
+    $('liveModelsList').replaceChildren(...s.live_models.map(m => {
+      const cp = h('button', 'btn btn-secondary btn-sm', t('copyId'));
+      cp.type = 'button';
+      cp.onclick = () => copyText(m.id).then(() => toast(t('copied') + ': ' + m.id));
+      const sub = [s.runner, s.port ? ('127.0.0.1:' + s.port) : '', m.type].filter(Boolean).join(' · ');
+      return itemRow(m.id, 'item-title colab-mono', sub, cp);
+    }));
   }
+  show('liveModelsList', hasLive);
+  $('btnStartModel').textContent = modelReady ? t('switchModel') : t('loadModel');
 
-  document.getElementById('btnStartModel').textContent = modelReady ? t('switchModel') : t('loadModel');
-
-  // Logs (preserve user scroll position unless already near bottom)
-  const logsCard = document.getElementById('logsCard');
-  if (s.logs && s.logs.length) {
-    const wasHidden = logsCard.classList.contains('colab-hidden');
-    logsCard.classList.remove('colab-hidden');
-    document.getElementById('logsCount').textContent = String(s.logs.length);
-    const box = document.getElementById('logBox');
-    const atBottom = wasHidden || (box.scrollHeight - box.scrollTop - box.clientHeight < 36);
+  // Logs keep the user's scroll position unless it was already near the bottom.
+  const hasLogs = s.logs && s.logs.length;
+  if (hasLogs) {
+    const box = $('logBox');
+    const atBottom = $('logsCard').classList.contains('colab-hidden') || (box.scrollHeight - box.scrollTop - box.clientHeight < 36);
+    $('logsCount').textContent = String(s.logs.length);
+    show('logsCard', true);
     box.textContent = s.logs.join('\n');
     if (atBottom) box.scrollTop = box.scrollHeight;
-    if (vmBooting || modelLoading) {
-      document.getElementById('logsDetails').open = true;
-    }
-  } else {
-    logsCard.classList.add('colab-hidden');
+    if (vmBooting || modelLoading) $('logsDetails').open = true;
   }
+  show('logsCard', hasLogs);
 
   schedulePoll(vmBooting || modelLoading || vmStopping ? 2000 : ((vmAlive || s.orphan_count > 0) ? 10000 : 20000));
 }
 
+const ymd = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+
 function emptyUsageReport() {
   const daily = [];
   const now = new Date();
-  const span = 52 * 7 + now.getDay() + 1;
-  for (let i = span - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    daily.push({ date: yyyy + '-' + mm + '-' + dd, cu: 0, sessions: 0, duration_sec: 0 });
+  for (let i = 52 * 7 + now.getDay(); i >= 0; i--) {
+    daily.push({ date: ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)), cu: 0, sessions: 0, duration_sec: 0 });
   }
   return { days: 365, today_cu: 0, range_cu: 0, total_cu: 0, session_count: 0, total_sessions: 0, daily: daily, sessions: [] };
 }
@@ -1212,261 +1044,155 @@ function formatDuration(sec) {
   if (sec < 60) return sec + 's';
   const m = Math.floor(sec / 60);
   if (m < 60) return m + 'm';
-  const h = Math.floor(m / 60);
-  const rm = m % 60;
-  return rm > 0 ? (h + 'h ' + rm + 'm') : (h + 'h');
+  return Math.floor(m / 60) + 'h' + (m % 60 > 0 ? ' ' + (m % 60) + 'm' : '');
+}
+
+function parseTime(iso) {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d.getTime()) ? d : null;
 }
 
 function formatShortTime(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mi = String(d.getMinutes()).padStart(2, '0');
-  return mm + '-' + dd + ' ' + hh + ':' + mi;
+  const d = parseTime(iso);
+  if (!d) return iso || '';
+  return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + formatClock(iso);
 }
 
 function formatClock(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
-  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const d = parseTime(iso);
+  return d ? pad2(d.getHours()) + ':' + pad2(d.getMinutes()) : '';
 }
 
 async function fetchUsage() {
-  if (!getMgmtKey()) {
-    renderUsage(emptyUsageReport());
-    return;
-  }
+  if (!getMgmtKey()) return renderUsage(emptyUsageReport());
   const reqId = ++usageReqSeq;
   try {
-    const tz = new Date().getTimezoneOffset();
-    const rep = await api('colab/usage?days=365&tz=' + tz);
-    if (reqId !== usageReqSeq) return;
-    renderUsage(rep);
+    const rep = await api('colab/usage?days=365&tz=' + new Date().getTimezoneOffset());
+    if (reqId === usageReqSeq) renderUsage(rep);
   } catch (e) {
     if (reqId === usageReqSeq && !lastUsage) renderUsage(emptyUsageReport());
   }
 }
 
 function renderUsage(rep) {
-  lastUsage = rep || emptyUsageReport();
-  const r = lastUsage;
-  const pills = document.getElementById('usagePills');
+  const r = lastUsage = rep || emptyUsageReport();
+  const pills = $('usagePills');
   pills.innerHTML = '';
   const totalCU = typeof r.total_cu === 'number' ? r.total_cu : (r.range_cu || 0);
   const totalRuns = typeof r.total_sessions === 'number' ? r.total_sessions : (r.session_count || 0);
   addPill(pills, t('usageToday')((r.today_cu || 0).toFixed(2)), true);
   addPill(pills, t('usageTotal')(totalCU.toFixed(2)), true);
   addPill(pills, t('usageRuns')(totalRuns), false);
-
   renderUsageHeatmap(r.daily || []);
 
-  const details = document.getElementById('usageDetails');
-  const countEl = document.getElementById('usageDetailsCount');
-  const list = document.getElementById('usageSessions');
   const sessions = r.sessions || [];
-  countEl.textContent = String(sessions.length);
-  if (!sessions.length) {
-    details.classList.add('colab-hidden');
-    details.open = false;
-    list.innerHTML = '';
-    return;
-  }
-  details.classList.remove('colab-hidden');
-  list.innerHTML = '';
+  $('usageDetailsCount').textContent = String(sessions.length);
+  show('usageDetails', sessions.length);
+  if (!sessions.length) $('usageDetails').open = false;
   const reasons = t('stopReasons') || {};
-  sessions.forEach(s => {
-    const row = document.createElement('div');
-    row.className = 'item-row';
-
-    const meta = document.createElement('div');
-    meta.className = 'item-meta';
-
-    const title = document.createElement('div');
-    title.className = 'item-title';
+  $('usageSessions').replaceChildren(...sessions.map(s => {
     const gpuLabel = s.device_name ? (s.device_name + (s.gpu && !s.device_name.includes(s.gpu) ? (' (' + s.gpu + ')') : '')) : (s.gpu || 'Colab VM');
     const modelLabel = (s.models && s.models.length) ? s.models.join(', ') : t('noModelLoaded');
-    title.textContent = gpuLabel + ' · ' + modelLabel;
-
-    const sub = document.createElement('div');
-    sub.className = 'item-subtitle';
-    const reasonText = reasons[s.stop_reason] || s.stop_reason || '';
     const timeRange = formatShortTime(s.started_at) + (s.ended_at ? (' – ' + formatClock(s.ended_at)) : '');
-    sub.textContent = [timeRange, formatDuration(s.duration_sec), reasonText].filter(Boolean).join(' · ');
-
-    meta.appendChild(title);
-    meta.appendChild(sub);
-
-    const actions = document.createElement('div');
-    actions.className = 'item-actions';
-    const cuText = (s.estimated ? '~' : '') + (s.cu_used || 0).toFixed(2) + ' CU';
-    addPill(actions, cuText, true);
-
-    row.appendChild(meta);
-    row.appendChild(actions);
-    list.appendChild(row);
-  });
+    const sub = [timeRange, formatDuration(s.duration_sec), reasons[s.stop_reason] || s.stop_reason || ''].filter(Boolean).join(' · ');
+    const cu = h('span', 'pill colab-mono', (s.estimated ? '~' : '') + (s.cu_used || 0).toFixed(2) + ' CU');
+    return itemRow(gpuLabel + ' · ' + modelLabel, 'item-title', sub, cu);
+  }));
 }
 
-function heatmapColor(level) {
-  return 'var(--colab-hm-' + level + ')';
-}
-
+// Sunday-aligned weeks of fixed-size rounded blocks (react-activity-calendar / kibo-ui geometry),
+// as many recent weeks as fit the card width instead of a year of tiny specks.
 function renderUsageHeatmap(daily) {
-  const svg = document.getElementById('usageChart');
-  const tip = document.getElementById('usageTip');
-  const wrap = document.getElementById('usageChartWrap');
-  const NS = 'http://www.w3.org/2000/svg';
+  const svg = $('usageChart'), tip = $('usageTip'), wrap = $('usageChartWrap');
   svg.innerHTML = '';
   if (!daily || !daily.length) return;
-
-  const parseLocalDate = (ymd) => {
-    const p = String(ymd || '').split('-');
+  const parseLocalDate = (s) => {
+    const p = String(s || '').split('-');
     return new Date(parseInt(p[0], 10) || 2026, (parseInt(p[1], 10) || 1) - 1, parseInt(p[2], 10) || 1);
   };
+  const el = (tag, attrs, text) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const k in attrs) node.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) node.textContent = text;
+    return svg.appendChild(node);
+  };
 
-  // Fixed-pixel tactile blocks (react-activity-calendar / kibo-ui geometry):
-  // never shrink 1 full year into microscopic specks; fit exact full Sunday-aligned recent weeks edge-to-edge.
-  const blockMargin = 5;
-  const padL = 28;
-  const padT = 22;
+  const gap = 5, padL = 28, padT = 22;
   const availW = Math.max(300, (wrap.clientWidth || 800) - padL);
-  const maxCols = Math.max(12, Math.min(36, Math.floor((availW + blockMargin) / (18 + blockMargin))));
-
-  // Group daily entries into Sunday-aligned weeks, then keep the most recent maxCols weeks
+  const maxCols = Math.max(12, Math.min(36, Math.floor((availW + gap) / (18 + gap))));
   const allWeeks = [];
-  let curWeek = new Array(7).fill(null);
+  let week = new Array(7).fill(null);
   daily.forEach((d, idx) => {
     const dow = parseLocalDate(d.date).getDay();
     if (dow === 0 && idx > 0) {
-      allWeeks.push(curWeek);
-      curWeek = new Array(7).fill(null);
+      allWeeks.push(week);
+      week = new Array(7).fill(null);
     }
-    curWeek[dow] = d;
+    week[dow] = d;
   });
-  if (curWeek.some(Boolean)) allWeeks.push(curWeek);
-
+  if (week.some(Boolean)) allWeeks.push(week);
   const weeks = allWeeks.slice(-maxCols);
   const cols = weeks.length;
-  // Distribute sub-column remainder cleanly so right edge aligns flush with the card header
-  const blockSize = Math.max(16, Math.min(20, (availW - (cols - 1) * blockMargin) / cols));
-  const blockRadius = Math.round(blockSize * 0.24 * 10) / 10;
-  const step = blockSize + blockMargin;
-  const gridW = cols * step - blockMargin;
-  const W = Math.round(padL + gridW);
-  const H = Math.ceil(padT + 7 * step - blockMargin + 2);
-
+  // Spread the leftover width so the grid's right edge lines up with the card header.
+  const size = Math.max(16, Math.min(20, (availW - (cols - 1) * gap) / cols));
+  const radius = Math.round(size * 0.24 * 10) / 10;
+  const step = size + gap;
+  const W = Math.round(padL + cols * step - gap);
+  const H = Math.ceil(padT + 7 * step - gap + 2);
   svg.setAttribute('width', String(W));
   svg.setAttribute('height', String(H));
   svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
 
-  // Compute intensity levels across visible window
   let maxCU = 0;
   weeks.forEach(w => w.forEach(d => { if (d && d.cu > maxCU) maxCU = d.cu; }));
   const levelFor = (v) => {
     if (!(v > 0)) return 0;
     const ratio = v / Math.max(maxCU, 0.5);
-    if (ratio <= 0.25) return 1;
-    if (ratio <= 0.50) return 2;
-    if (ratio <= 0.75) return 3;
-    return 4;
+    return ratio <= 0.25 ? 1 : ratio <= 0.5 ? 2 : ratio <= 0.75 ? 3 : 4;
   };
+  const label = { fill: 'var(--text-tertiary)', 'font-size': 11.5 };
 
-  const el = (tag, attrs) => {
-    const node = document.createElementNS(NS, tag);
-    for (const k in attrs) node.setAttribute(k, String(attrs[k]));
-    return node;
-  };
-
-  // Weekday axis labels (Mon / Wed / Fri) vertically centered on their rows
   const dayLabels = t('hmDays') || {};
-  [1, 3, 5].forEach(row => {
-    const lbl = el('text', {
-      x: padL - 8,
-      y: padT + row * step + blockSize / 2,
-      'text-anchor': 'end',
-      'dominant-baseline': 'central',
-      fill: 'var(--text-tertiary)',
-      'font-size': 11.5
-    });
-    lbl.textContent = dayLabels[row] || '';
-    svg.appendChild(lbl);
-  });
+  [1, 3, 5].forEach(row => el('text', Object.assign({ x: padL - 8, y: padT + row * step + size / 2, 'text-anchor': 'end', 'dominant-baseline': 'central' }, label), dayLabels[row] || ''));
 
-  // Month labels using grubersjoe/react-activity-calendar getMonthLabels() minWeeks=3 guard
+  // Month labels follow react-activity-calendar's getMonthLabels(): edge labels need 3 weeks of room.
   const months = t('hmMonths') || [];
-  const rawMonths = [];
-  weeks.forEach((w, weekIndex) => {
+  const raw = [];
+  weeks.forEach((w, i) => {
     const first = w.find(Boolean);
     if (!first) return;
     const mIdx = parseLocalDate(first.date).getMonth();
-    const label = months[mIdx] || String(mIdx + 1);
-    const prev = rawMonths[rawMonths.length - 1];
-    if (weekIndex === 0 || !prev || prev.label !== label) {
-      rawMonths.push({ weekIndex: weekIndex, label: label });
-    }
+    const text = months[mIdx] || String(mIdx + 1);
+    if (i === 0 || !raw.length || raw[raw.length - 1].text !== text) raw.push({ i, text });
   });
-  const minWeeks = 3;
-  rawMonths.filter((m, idx, arr) => {
-    if (idx === 0) return arr.length === 1 || (arr[1].weekIndex - m.weekIndex >= minWeeks);
-    if (idx === arr.length - 1) return (cols - m.weekIndex) >= minWeeks;
-    return true;
-  }).forEach(m => {
-    const ml = el('text', {
-      x: padL + m.weekIndex * step,
-      y: 2,
-      'dominant-baseline': 'hanging',
-      fill: 'var(--text-tertiary)',
-      'font-size': 11.5
-    });
-    ml.textContent = m.label;
-    svg.appendChild(ml);
-  });
+  raw.filter((m, idx, arr) => idx === 0 ? (arr.length === 1 || arr[1].i - m.i >= 3)
+    : idx === arr.length - 1 ? cols - m.i >= 3 : true)
+    .forEach(m => el('text', Object.assign({ x: padL + m.i * step, y: 2, 'dominant-baseline': 'hanging' }, label), m.text));
 
-  // Render crisp fixed-pixel rounded squares grouped by week column
-  weeks.forEach((w, col) => {
-    w.forEach((d, row) => {
-      if (!d) return;
-      const x = padL + col * step;
-      const y = padT + row * step;
-      const val = d.cu || 0;
-      const lv = levelFor(val);
-      const sq = el('rect', {
-        x: x, y: y, width: blockSize, height: blockSize,
-        rx: blockRadius, ry: blockRadius,
-        fill: heatmapColor(lv),
-        stroke: 'var(--colab-hm-border)',
-        'stroke-width': 1,
-        class: 'colab-hm-cell'
-      });
-
-      const showTip = () => {
-        const sqRect = sq.getBoundingClientRect();
-        const wrapRect = wrap.getBoundingClientRect();
-        const px = sqRect.left - wrapRect.left + sqRect.width / 2;
-        const py = sqRect.top - wrapRect.top;
-        tip.textContent = d.date + ' · ' + val.toFixed(2) + ' CU'
-          + (d.sessions > 0 ? (' · ' + d.sessions + 'x · ' + formatDuration(d.duration_sec)) : '');
-        const half = Math.ceil((tip.offsetWidth || 160) / 2) + 10;
-        tip.style.left = Math.max(half, Math.min(wrap.clientWidth - half, px)) + 'px';
-        tip.style.top = Math.max(28, py) + 'px';
-        tip.classList.add('show');
-      };
-      const hideTip = () => tip.classList.remove('show');
-      sq.addEventListener('mouseenter', showTip);
-      sq.addEventListener('mouseleave', hideTip);
-      sq.addEventListener('click', showTip);
-      svg.appendChild(sq);
+  weeks.forEach((w, col) => w.forEach((d, row) => {
+    if (!d) return;
+    const val = d.cu || 0;
+    const sq = el('rect', {
+      x: padL + col * step, y: padT + row * step, width: size, height: size, rx: radius, ry: radius,
+      fill: 'var(--colab-hm-' + levelFor(val) + ')', stroke: 'var(--colab-hm-border)', 'stroke-width': 1, class: 'colab-hm-cell'
     });
-  });
+    const showTip = () => {
+      const sr = sq.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+      tip.textContent = d.date + ' · ' + val.toFixed(2) + ' CU'
+        + (d.sessions > 0 ? (' · ' + d.sessions + 'x · ' + formatDuration(d.duration_sec)) : '');
+      const half = Math.ceil((tip.offsetWidth || 160) / 2) + 10;
+      tip.style.left = Math.max(half, Math.min(wrap.clientWidth - half, sr.left - wr.left + sr.width / 2)) + 'px';
+      tip.style.top = Math.max(28, sr.top - wr.top) + 'px';
+      tip.classList.add('show');
+    };
+    sq.addEventListener('mouseenter', showTip);
+    sq.addEventListener('mouseleave', () => tip.classList.remove('show'));
+    sq.addEventListener('click', showTip);
+  }));
 }
 
 (function bindHeatmapResize() {
-  const wrap = document.getElementById('usageChartWrap');
-  if (!wrap) return;
+  const wrap = $('usageChartWrap');
   let lastW = 0;
   const onResize = () => {
     const w = Math.round(wrap.clientWidth || 0);
@@ -1475,11 +1201,8 @@ function renderUsageHeatmap(daily) {
       if (lastUsage && lastUsage.daily) renderUsageHeatmap(lastUsage.daily);
     }
   };
-  if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(onResize).observe(wrap);
-  } else {
-    window.addEventListener('resize', onResize);
-  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(onResize).observe(wrap);
+  else window.addEventListener('resize', onResize);
 })();
 
 function schedulePoll(ms) {
@@ -1488,10 +1211,7 @@ function schedulePoll(ms) {
 }
 
 async function refreshStatus(force) {
-  if (!getMgmtKey()) {
-    schedulePoll(15000);
-    return;
-  }
+  if (!getMgmtKey()) return schedulePoll(15000);
   const reqId = ++statusReqSeq;
   try {
     const s = await api('colab/status' + (force ? '?refresh=1' : ''));
@@ -1503,32 +1223,21 @@ async function refreshStatus(force) {
   }
 }
 
-function bindEnter(id, fn) {
-  const el = document.getElementById(id);
-  if (el) el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } });
-}
-
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && getMgmtKey()) refreshStatus(true);
 });
-
-bindEnter('mgmtKeyInput', saveMgmtKey);
-bindEnter('oauthCodeInput', exchangeOAuth);
-bindEnter('idleInput', startVM);
-document.getElementById('idleInput').addEventListener('input', () => { idleTouched = true; });
-bindEnter('modelInput', startModel);
-bindEnter('cmdInput', startModel);
-bindEnter('customModelInput', startModel);
-bindEnter('extraArgsInput', startModel);
+[['mgmtKeyInput', saveMgmtKey], ['oauthCodeInput', exchangeOAuth], ['idleInput', startVM], ['modelInput', startModel],
+ ['cmdInput', startModel], ['customModelInput', startModel], ['extraArgsInput', startModel]].forEach(([id, fn]) => {
+  $(id).addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } });
+});
+$('idleInput').addEventListener('input', () => { idleTouched = true; });
 
 populateGPUs(DEFAULT_GPUS);
-renderDropdown('modalityDropdown', 'modalitySelect', 'modalityTriggerLabel', 'modalityMenu', MODALITY_OPTIONS, 'chat');
+renderDropdown('modality', MODALITY_OPTIONS, 'chat');
 applyI18n();
 setRunner('vllm');
 renderUsage(emptyUsageReport());
-if (getMgmtKey()) {
-  refreshStatus(true);
-}
+if (getMgmtKey()) refreshStatus(true);
 </script>
 </body>
 </html>`

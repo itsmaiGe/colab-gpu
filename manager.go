@@ -182,16 +182,39 @@ func (m *RuntimeManager) spawn(task string, fn func(), abort func()) {
 // resetRuntimeLocked clears every field describing the live VM. Callers capture what they
 // still need (endpoint, session, tunnel) beforehand.
 func (m *RuntimeManager) resetRuntimeLocked() {
-	m.tunnel = nil
-	m.endpoint = ""
-	m.proxyURL = ""
-	m.proxyToken = ""
-	m.assignedGPU = ""
-	m.liveModels = nil
-	m.hardware = nil
-	m.hwProbedAt = time.Time{}
-	m.activeSession = nil
-	m.modelSpec = ModelSpec{}
+	m.tunnel, m.hardware, m.hwProbedAt = nil, nil, time.Time{}
+	m.endpoint, m.proxyURL, m.proxyToken, m.assignedGPU = "", "", "", ""
+	m.liveModels, m.activeSession, m.modelSpec = nil, nil, ModelSpec{}
+}
+
+// probeHardware refreshes GPU telemetry for VM generation gen and reports what it stored.
+func (m *RuntimeManager) probeHardware(ctx context.Context, tunnel remoteRuntime, gen uint64) *HardwareInfo {
+	hw, err := tunnel.ProbeHardware(ctx)
+	if err != nil || hw == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.vmGen != gen {
+		return nil
+	}
+	m.hardware = hw
+	m.hwProbedAt = time.Now()
+	return hw
+}
+
+func (m *RuntimeManager) currentTunnel() remoteRuntime {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.tunnel
+}
+
+// releaseModelDeadlineLocked stops the model-load deadline timer once a load has finished.
+func (m *RuntimeManager) releaseModelDeadlineLocked() {
+	if m.modelCancel != nil {
+		m.modelCancel()
+		m.modelCancel = nil
+	}
 }
 
 func (m *RuntimeManager) setNoticeLocked(msg string) {
@@ -276,9 +299,7 @@ func (m *RuntimeManager) addLog(format string, args ...any) {
 func (m *RuntimeManager) snapshotLogs() []string {
 	m.logsMu.Lock()
 	defer m.logsMu.Unlock()
-	out := make([]string, len(m.logs))
-	copy(out, m.logs)
-	return out
+	return append(make([]string, 0, len(m.logs)), m.logs...)
 }
 
 func (m *RuntimeManager) TouchActivity() {
@@ -311,10 +332,7 @@ func (m *RuntimeManager) BeginInference() (*http.Client, int, error) {
 			m.EndInference()
 			return nil, 0, fmt.Errorf("Colab SSH tunnel disconnected: %w", err)
 		}
-		m.mu.RLock()
-		tunnel = m.tunnel
-		m.mu.RUnlock()
-		if tunnel == nil {
+		if tunnel = m.currentTunnel(); tunnel == nil {
 			m.EndInference()
 			return nil, 0, errors.New("Colab SSH tunnel unavailable")
 		}
@@ -336,9 +354,7 @@ func (m *RuntimeManager) LiveModels() []LiveModel {
 	if m.phase != phaseReady || len(m.liveModels) == 0 {
 		return nil
 	}
-	out := make([]LiveModel, len(m.liveModels))
-	copy(out, m.liveModels)
-	return out
+	return append([]LiveModel(nil), m.liveModels...)
 }
 
 // ResolveUpstreamModel maps a public CPA model ID ("colab/<x>") back to the exact upstream ID.
@@ -376,15 +392,7 @@ func (m *RuntimeManager) SyncHostAuth() {
 	if gpu != "" {
 		label = fmt.Sprintf("Google Colab (%s)", gpu)
 	}
-	snap := AuthSyncSnapshot{
-		Type:     providerID,
-		Label:    label,
-		Disabled: false,
-		Active:   active,
-		GPU:      gpu,
-		Revision: time.Now().UnixNano(),
-		Models:   models,
-	}
+	snap := AuthSyncSnapshot{Type: providerID, Label: label, Active: active, GPU: gpu, Revision: time.Now().UnixNano(), Models: models}
 	if err := m.syncFn(snap); err != nil {
 		m.addLog("host auth sync warning: %v", err)
 	}
@@ -594,8 +602,7 @@ func (m *RuntimeManager) bootVMSequence(ctx context.Context, gen uint64, spec VM
 	if hw, err := tunnel.ProbeHardware(ctx); err == nil && hw != nil {
 		m.mu.Lock()
 		if m.vmGen == gen {
-			m.hardware = hw
-			m.hwProbedAt = time.Now()
+			m.hardware, m.hwProbedAt = hw, time.Now()
 			if m.activeSession != nil {
 				m.activeSession.DeviceName = hw.DeviceName
 			}
@@ -703,24 +710,14 @@ func (m *RuntimeManager) bootModelSequence(ctx context.Context, vmGen, modelGen 
 		if tunnel != nil && tunnel.IsAlive() {
 			cleanCtx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			_, _ = tunnel.RunCommand(cleanCtx, buildStopRunnerScript(), nil)
-			if hw, hwErr := tunnel.ProbeHardware(cleanCtx); hwErr == nil && hw != nil {
-				m.mu.Lock()
-				if m.vmGen == vmGen {
-					m.hardware = hw
-					m.hwProbedAt = time.Now()
-				}
-				m.mu.Unlock()
-			}
+			m.probeHardware(cleanCtx, tunnel, vmGen)
 			cancel()
 		}
 
 		m.mu.Lock()
 		if m.vmGen == vmGen && m.modelGen == modelGen {
 			m.liveModels = nil
-			if m.modelCancel != nil {
-				m.modelCancel() // release the load deadline timer
-				m.modelCancel = nil
-			}
+			m.releaseModelDeadlineLocked()
 			if isVMAlivePhase(m.phase) {
 				m.phase = phaseOnline
 			}
@@ -738,17 +735,13 @@ func (m *RuntimeManager) bootModelSequence(ctx context.Context, vmGen, modelGen 
 	loadStart := time.Now()
 
 	// Ensure SSH tunnel is alive and pointed at the chosen runner's port.
-	m.mu.RLock()
-	tunnel := m.tunnel
-	m.mu.RUnlock()
+	tunnel := m.currentTunnel()
 	if tunnel == nil || !tunnel.IsAlive() {
 		if err := m.reconnectTunnel(ctx); err != nil {
 			failModel(fmt.Errorf("SSH tunnel reconnect failed: %w", err))
 			return
 		}
-		m.mu.RLock()
-		tunnel = m.tunnel
-		m.mu.RUnlock()
+		tunnel = m.currentTunnel()
 	}
 	if tunnel == nil {
 		failModel(errors.New("SSH tunnel unavailable"))
@@ -826,14 +819,7 @@ func (m *RuntimeManager) bootModelSequence(ctx context.Context, vmGen, modelGen 
 	}
 
 	// 3. Refresh GPU VRAM telemetry now that weights are loaded.
-	if hw, err := tunnel.ProbeHardware(ctx); err == nil && hw != nil {
-		m.mu.Lock()
-		if m.vmGen == vmGen {
-			m.hardware = hw
-			m.hwProbedAt = time.Now()
-		}
-		m.mu.Unlock()
-	}
+	m.probeHardware(ctx, tunnel, vmGen)
 
 	// 4. Transition to READY and dynamically register live models in CPA!
 	m.TouchActivity()
@@ -844,10 +830,7 @@ func (m *RuntimeManager) bootModelSequence(ctx context.Context, vmGen, modelGen 
 	}
 	m.phase = phaseReady
 	m.liveModels = discovered
-	if m.modelCancel != nil {
-		m.modelCancel() // release the load deadline timer
-		m.modelCancel = nil
-	}
+	m.releaseModelDeadlineLocked()
 	if m.activeSession != nil {
 		for _, lm := range discovered {
 			m.activeSession.AddModel(lm.UpstreamID)
@@ -906,14 +889,7 @@ func (m *RuntimeManager) StopModel(ctx context.Context) error {
 		if _, err := tunnel.RunCommand(stopCtx, buildStopRunnerScript(), nil); err != nil {
 			m.addLog("Stop model warning: %v", err)
 		}
-		if hw, err := tunnel.ProbeHardware(stopCtx); err == nil && hw != nil {
-			m.mu.Lock()
-			if m.vmGen == vmGen {
-				m.hardware = hw
-				m.hwProbedAt = time.Now()
-			}
-			m.mu.Unlock()
-		}
+		m.probeHardware(stopCtx, tunnel, vmGen)
 	}
 
 	m.TouchActivity()
@@ -1079,12 +1055,8 @@ func (m *RuntimeManager) stopVM(ctx context.Context, reason string, onlyIf func(
 		m.mu.Unlock()
 		return nil
 	}
-	cancelVM := m.vmCancel
-	m.vmCancel = nil
-	cancelModel := m.modelCancel
-	m.modelCancel = nil
-	cancelWD := m.watchdogStop
-	m.watchdogStop = nil
+	cancelVM, cancelModel, cancelWD := m.vmCancel, m.modelCancel, m.watchdogStop
+	m.vmCancel, m.modelCancel, m.watchdogStop = nil, nil, nil
 	m.vmGen++
 	stopGen := m.vmGen
 	m.modelGen++
@@ -1110,14 +1082,10 @@ func (m *RuntimeManager) stopVM(ctx context.Context, reason string, onlyIf func(
 		m.SyncHostAuth()
 	}()
 
-	if cancelWD != nil {
-		cancelWD()
-	}
-	if cancelModel != nil {
-		cancelModel()
-	}
-	if cancelVM != nil {
-		cancelVM()
+	for _, cancel := range []context.CancelFunc{cancelWD, cancelModel, cancelVM} {
+		if cancel != nil {
+			cancel()
+		}
 	}
 	if tunnel != nil {
 		tunnel.Close()
@@ -1188,8 +1156,7 @@ func (m *RuntimeManager) recordSession(ctx context.Context, session *activeSessi
 			cuUsed, estimated = delta, false
 		}
 	}
-	models := make([]string, len(session.Models))
-	copy(models, session.Models)
+	models := append(make([]string, 0, len(session.Models)), session.Models...)
 	if err := m.usage.Record(UsageSession{
 		StartedAt:   formatRFC3339(session.StartedAt),
 		EndedAt:     formatRFC3339(endedAt),
@@ -1395,8 +1362,7 @@ func (m *RuntimeManager) Status(ctx context.Context, refresh bool) StatusSnapsho
 		if err == nil && hw != nil {
 			m.mu.Lock()
 			if m.vmGen == vmGen && isVMAlivePhase(m.phase) {
-				m.hardware = hw
-				m.hwProbedAt = time.Now()
+				m.hardware, m.hwProbedAt = hw, time.Now()
 				hwCopy := *hw
 				snap.Hardware = &hwCopy
 			}
@@ -1414,11 +1380,7 @@ func (m *RuntimeManager) Shutdown() {
 
 // marshalAuthSync serializes AuthSyncSnapshot cleanly for host.auth.save.
 func marshalAuthSync(s AuthSyncSnapshot) (json.RawMessage, error) {
-	b, err := json.Marshal(s)
-	if err != nil {
-		return nil, err
-	}
-	return json.RawMessage(b), nil
+	return json.Marshal(s)
 }
 
 // formatElapsed renders a phase duration for the panel log, e.g. "48s" or "3m12s".

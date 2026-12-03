@@ -108,10 +108,8 @@ type ColabClient struct {
 
 func newColabClient(stateDir string) *ColabClient {
 	c := &ColabClient{
-		stateDir: stateDir,
-		httpClient: &http.Client{
-			Timeout: 65 * time.Second,
-		},
+		stateDir:     stateDir,
+		httpClient:   &http.Client{Timeout: 65 * time.Second},
 		oauthBaseURL: colabOAuthTokenURI,
 		colabBaseURL: colabDomain,
 	}
@@ -200,23 +198,21 @@ func (c *ColabClient) StartOAuth() (string, error) {
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 
 	c.mu.Lock()
-	c.pending = &pendingOAuth{
-		Verifier:  verifier,
-		CreatedAt: time.Now(),
-	}
+	c.pending = &pendingOAuth{Verifier: verifier, CreatedAt: time.Now()}
 	c.mu.Unlock()
 
-	q := url.Values{}
-	q.Set("response_type", "code")
-	q.Set("client_id", colabOAuthClientID)
-	q.Set("redirect_uri", colabRemoteRedirectURI)
-	q.Set("scope", strings.Join(colabOAuthScopes, " "))
-	q.Set("state", state)
-	q.Set("code_challenge", challenge)
-	q.Set("code_challenge_method", "S256")
-	q.Set("access_type", "offline")
-	q.Set("prompt", "consent")
-	q.Set("token_usage", "remote")
+	q := url.Values{
+		"response_type":         {"code"},
+		"client_id":             {colabOAuthClientID},
+		"redirect_uri":          {colabRemoteRedirectURI},
+		"scope":                 {strings.Join(colabOAuthScopes, " ")},
+		"state":                 {state},
+		"code_challenge":        {challenge},
+		"code_challenge_method": {"S256"},
+		"access_type":           {"offline"},
+		"prompt":                {"consent"},
+		"token_usage":           {"remote"},
+	}
 	return colabOAuthAuthURI + "?" + q.Encode(), nil
 }
 
@@ -232,30 +228,21 @@ func (c *ColabClient) ExchangeOAuthCode(ctx context.Context, code string) error 
 		return errors.New("no active OAuth session; generate an authorization URL first")
 	}
 
-	form := url.Values{}
-	form.Set("code", code)
-	form.Set("client_id", colabOAuthClientID)
-	form.Set("client_secret", colabOAuthClientSecret)
-	form.Set("redirect_uri", colabRemoteRedirectURI)
-	form.Set("grant_type", "authorization_code")
-	form.Set("code_verifier", pend.Verifier)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.oauthBaseURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("oauth token exchange failed (HTTP %d): %s", resp.StatusCode, cleanErrorBody(body, 200))
-	}
-
 	var tok OAuthToken
+	status, body, err := c.postTokenForm(ctx, c.oauthBaseURL, url.Values{
+		"code":          {code},
+		"client_id":     {colabOAuthClientID},
+		"client_secret": {colabOAuthClientSecret},
+		"redirect_uri":  {colabRemoteRedirectURI},
+		"grant_type":    {"authorization_code"},
+		"code_verifier": {pend.Verifier},
+	})
+	if err != nil {
+		return err
+	}
+	if status < 200 || status >= 300 {
+		return fmt.Errorf("oauth token exchange failed (HTTP %d): %s", status, cleanErrorBody(body, 200))
+	}
 	if err := json.Unmarshal(body, &tok); err != nil {
 		return err
 	}
@@ -276,6 +263,22 @@ func (c *ColabClient) ExchangeOAuthCode(ctx context.Context, code string) error 
 	return err
 }
 
+// postTokenForm posts one OAuth form to Google's token endpoint and returns the raw reply.
+func (c *ColabClient) postTokenForm(ctx context.Context, tokenURL string, form url.Values) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, body, nil
+}
+
 func tokenUsable(tok *OAuthToken, now float64, staleToken string) bool {
 	if tok == nil || tok.AccessToken == "" {
 		return false
@@ -294,68 +297,47 @@ func tokenUsable(tok *OAuthToken, now float64, staleToken string) bool {
 // (e.g. after an HTTP 401), forces a singleflight refresh unless another goroutine already
 // rotated past staleToken. Never holds c.mu during network I/O.
 func (c *ColabClient) getAccessToken(ctx context.Context, staleToken string) (string, error) {
-	now := float64(time.Now().Unix())
-	c.mu.Lock()
-	if c.token == nil {
-		if err := c.loadTokenLocked(); err != nil {
-			c.mu.Unlock()
-			return "", errors.New("Google Colab OAuth not connected")
+	// usable returns a still-valid token, or the refresh token and endpoint needed to renew it.
+	usable := func() (tok, refreshTok, oauthURL string, err error) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.token == nil && c.loadTokenLocked() != nil {
+			return "", "", "", errors.New("Google Colab OAuth not connected")
 		}
+		if tokenUsable(c.token, float64(time.Now().Unix()), staleToken) {
+			return c.token.AccessToken, "", "", nil
+		}
+		return "", c.token.RefreshToken, c.oauthBaseURL, nil
 	}
-	if tokenUsable(c.token, now, staleToken) {
-		tok := c.token.AccessToken
-		c.mu.Unlock()
-		return tok, nil
+	if tok, _, _, err := usable(); tok != "" || err != nil {
+		return tok, err
 	}
-	c.mu.Unlock()
 
 	// Singleflight token refresh so concurrent callers share one OAuth refresh request.
 	c.refreshMu.Lock()
 	defer c.refreshMu.Unlock()
-
-	now = float64(time.Now().Unix())
-	c.mu.Lock()
-	if c.token == nil {
-		if err := c.loadTokenLocked(); err != nil {
-			c.mu.Unlock()
-			return "", errors.New("Google Colab OAuth not connected")
-		}
+	tok, refreshTok, oauthURL, err := usable()
+	if tok != "" || err != nil {
+		return tok, err
 	}
-	if tokenUsable(c.token, now, staleToken) {
-		tok := c.token.AccessToken
-		c.mu.Unlock()
-		return tok, nil
-	}
-	refreshTok := c.token.RefreshToken
-	oauthURL := c.oauthBaseURL
-	c.mu.Unlock()
 
 	if refreshTok == "" {
 		return "", errors.New("OAuth refresh_token missing; reconnect Google account")
 	}
 
-	form := url.Values{}
-	form.Set("client_id", colabOAuthClientID)
-	form.Set("client_secret", colabOAuthClientSecret)
-	form.Set("refresh_token", refreshTok)
-	form.Set("grant_type", "refresh_token")
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, oauthURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := c.httpClient.Do(req)
+	var refreshed OAuthToken
+	status, body, err := c.postTokenForm(ctx, oauthURL, url.Values{
+		"client_id":     {colabOAuthClientID},
+		"client_secret": {colabOAuthClientSecret},
+		"refresh_token": {refreshTok},
+		"grant_type":    {"refresh_token"},
+	})
 	if err != nil {
 		return "", fmt.Errorf("refresh google oauth token: %w", err)
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("refresh oauth token failed (HTTP %d): %s", resp.StatusCode, cleanErrorBody(body, 200))
+	if status < 200 || status >= 300 {
+		return "", fmt.Errorf("refresh oauth token failed (HTTP %d): %s", status, cleanErrorBody(body, 200))
 	}
-
-	var refreshed OAuthToken
 	if err := json.Unmarshal(body, &refreshed); err != nil {
 		return "", err
 	}
@@ -453,16 +435,9 @@ func (c *ColabClient) GetCCUInfo(ctx context.Context, force bool) (*CCUInfo, err
 		c.ccuMu.Unlock()
 	}
 
-	status, body, err := c.doColabReq(ctx, http.MethodGet, "/tun/m/ccu-info", nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	if status < 200 || status >= 300 {
-		return nil, fmt.Errorf("ccu-info HTTP %d: %s", status, cleanErrorBody(body, 180))
-	}
 	var info CCUInfo
-	if err := json.Unmarshal(stripXSSI(body), &info); err != nil {
-		return nil, fmt.Errorf("decode ccu-info: %w", err)
+	if err := c.getJSON(ctx, "/tun/m/ccu-info", nil, "ccu-info", "ccu-info", &info); err != nil {
+		return nil, err
 	}
 
 	c.ccuMu.Lock()
@@ -474,20 +449,26 @@ func (c *ColabClient) GetCCUInfo(ctx context.Context, force bool) (*CCUInfo, err
 
 // ListAssignments lists all active Colab runtimes on the account.
 func (c *ColabClient) ListAssignments(ctx context.Context) ([]ListedAssignment, error) {
-	status, body, err := c.doColabReq(ctx, http.MethodGet, "/tun/m/assignments", nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	if status < 200 || status >= 300 {
-		return nil, fmt.Errorf("assignments HTTP %d: %s", status, cleanErrorBody(body, 180))
-	}
 	var out struct {
 		Assignments []ListedAssignment `json:"assignments"`
 	}
-	if err := json.Unmarshal(stripXSSI(body), &out); err != nil {
-		return nil, fmt.Errorf("decode assignments: %w", err)
+	err := c.getJSON(ctx, "/tun/m/assignments", nil, "assignments", "assignments", &out)
+	return out.Assignments, err
+}
+
+// getJSON GETs a Colab endpoint and decodes its XSSI-prefixed JSON reply into out.
+func (c *ColabClient) getJSON(ctx context.Context, path string, params url.Values, what, decodeWhat string, out any) error {
+	status, body, err := c.doColabReq(ctx, http.MethodGet, path, params, nil)
+	if err != nil {
+		return err
 	}
-	return out.Assignments, nil
+	if status < 200 || status >= 300 {
+		return fmt.Errorf("%s HTTP %d: %s", what, status, cleanErrorBody(body, 180))
+	}
+	if err := json.Unmarshal(stripXSSI(body), out); err != nil {
+		return fmt.Errorf("decode %s: %w", decodeWhat, err)
+	}
+	return nil
 }
 
 // supportsHighMemShape reports whether Google Colab's /tun/m/assign accepts shape=hm
@@ -509,8 +490,7 @@ func (c *ColabClient) Assign(ctx context.Context, spec GPUSpec) (*assignResult, 
 	if err != nil {
 		return nil, err
 	}
-	params := url.Values{}
-	params.Set("nbh", nbh)
+	params := url.Values{"nbh": {nbh}}
 	if spec.Variant != "" && spec.Variant != "DEFAULT" {
 		params.Set("variant", spec.Variant)
 	}
@@ -522,21 +502,14 @@ func (c *ColabClient) Assign(ctx context.Context, spec GPUSpec) (*assignResult, 
 	}
 
 	// Step 1: GET XSRF token (or reuse existing assignment).
-	status, body, err := c.doColabReq(ctx, http.MethodGet, "/tun/m/assign", cloneURLValues(params), nil)
-	if err != nil {
-		return nil, err
-	}
-	if status < 200 || status >= 300 {
-		return nil, fmt.Errorf("GET assign %s HTTP %d: %s", spec.ID, status, cleanErrorBody(body, 180))
-	}
 	var preCheck struct {
 		Endpoint         string           `json:"endpoint"`
 		Token            string           `json:"token"`
 		Accelerator      string           `json:"accelerator"`
 		RuntimeProxyInfo RuntimeProxyInfo `json:"runtimeProxyInfo"`
 	}
-	if err := json.Unmarshal(stripXSSI(body), &preCheck); err != nil {
-		return nil, fmt.Errorf("decode GET assign: %w", err)
+	if err := c.getJSON(ctx, "/tun/m/assign", cloneURLValues(params), "GET assign "+spec.ID, "GET assign", &preCheck); err != nil {
+		return nil, err
 	}
 	if preCheck.Endpoint != "" && preCheck.RuntimeProxyInfo.URL != "" {
 		c.InvalidateCCUCache()

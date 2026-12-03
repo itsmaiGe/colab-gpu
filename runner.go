@@ -70,15 +70,11 @@ type LiveModel struct {
 }
 
 func normalizeRunner(r string) string {
-	switch strings.ToLower(strings.TrimSpace(r)) {
-	case "", runnerVLLM:
+	switch r = strings.ToLower(strings.TrimSpace(r)); r {
+	case "":
 		return runnerVLLM
-	case runnerSGLang:
-		return runnerSGLang
-	case runnerOllama:
-		return runnerOllama
-	case runnerCustom:
-		return runnerCustom
+	case runnerVLLM, runnerSGLang, runnerOllama, runnerCustom:
+		return r
 	default:
 		return ""
 	}

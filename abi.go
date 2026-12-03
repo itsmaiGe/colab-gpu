@@ -149,10 +149,7 @@ func syncAuthToHost(snap AuthSyncSnapshot) error {
 	if err != nil {
 		return err
 	}
-	_, err = hostCall("host.auth.save", rpcHostAuthSaveRequest{
-		Name: authFileName,
-		JSON: raw,
-	})
+	_, err = hostCall("host.auth.save", rpcHostAuthSaveRequest{Name: authFileName, JSON: raw})
 	return err
 }
 
@@ -212,36 +209,30 @@ func dispatchRPC(method string, raw []byte) ([]byte, error) {
 	ctx := context.Background()
 
 	switch method {
-	case "plugin.register":
+	case "plugin.register", "plugin.reconfigure":
 		var req rpcLifecycleRequest
 		if len(raw) > 0 {
 			_ = json.Unmarshal(raw, &req)
 		}
 		m.Reconfigure(parsePluginConfigYAML(req.ConfigYAML))
-		// Once registration completes: sync the baseline non-secret auth state so QuotaProvider
-		// works immediately, and release any runtime a previous process left behind (host
-		// restart or crash) — it is recorded in the ownership ledger and still billing.
-		safeGo(func() {
-			select {
-			case <-m.closed:
-				return
-			case <-time.After(1200 * time.Millisecond):
-			}
-			if active.Load() && m.colab.HasAuth() {
-				m.SyncHostAuth()
-				if len(m.pendingReleases()) > 0 {
-					m.kickReaper()
+		if method == "plugin.register" {
+			// Once registration completes: sync the baseline non-secret auth state so QuotaProvider
+			// works immediately, and release any runtime a previous process left behind (host
+			// restart or crash) — it is recorded in the ownership ledger and still billing.
+			safeGo(func() {
+				select {
+				case <-m.closed:
+					return
+				case <-time.After(1200 * time.Millisecond):
 				}
-			}
-		}, nil)
-		return marshalOK(buildRegistration())
-
-	case "plugin.reconfigure":
-		var req rpcLifecycleRequest
-		if len(raw) > 0 {
-			_ = json.Unmarshal(raw, &req)
+				if active.Load() && m.colab.HasAuth() {
+					m.SyncHostAuth()
+					if len(m.pendingReleases()) > 0 {
+						m.kickReaper()
+					}
+				}
+			}, nil)
 		}
-		m.Reconfigure(parsePluginConfigYAML(req.ConfigYAML))
 		return marshalOK(buildRegistration())
 
 	case "plugin.quiesce":
@@ -268,23 +259,13 @@ func dispatchRPC(method string, raw []byte) ([]byte, error) {
 		if err != nil {
 			return marshalError("oauth_start_failed", err.Error(), http.StatusInternalServerError)
 		}
-		return marshalOK(map[string]any{
-			"Provider": providerID,
-			"URL":      u,
-			"State":    "colab-remote-pkce",
-		})
+		return marshalOK(map[string]any{"Provider": providerID, "URL": u, "State": "colab-remote-pkce"})
 
 	case "auth.login.poll":
 		if m.colab.HasAuth() {
-			return marshalOK(map[string]any{
-				"Status":  "completed",
-				"Message": "Connected to Google Colab",
-			})
+			return marshalOK(map[string]any{"Status": "completed", "Message": "Connected to Google Colab"})
 		}
-		return marshalOK(map[string]any{
-			"Status":  "pending",
-			"Message": "Complete Google OAuth in the Colab GPU panel",
-		})
+		return marshalOK(map[string]any{"Status": "pending", "Message": "Complete Google OAuth in the Colab GPU panel"})
 
 	case "auth.refresh":
 		return marshalError("not_implemented", "OAuth tokens refresh automatically on demand", http.StatusNotImplemented)
@@ -321,23 +302,18 @@ func dispatchRPC(method string, raw []byte) ([]byte, error) {
 	case "executor.identifier":
 		return marshalOK(handleExecutorIdentifier())
 
-	case "executor.execute":
+	case "executor.execute", "executor.execute_stream":
 		var req rpcExecutorRequest
 		if err := json.Unmarshal(raw, &req); err != nil {
 			return marshalError("invalid_request", err.Error(), http.StatusBadRequest)
 		}
-		res, rpcErr := executeNonStream(ctx, m, req)
-		if rpcErr != nil {
-			return marshalRPCError(rpcErr)
+		var res any
+		var rpcErr *rpcError
+		if method == "executor.execute" {
+			res, rpcErr = executeNonStream(ctx, m, req)
+		} else {
+			res, rpcErr = executeStream(ctx, m, req)
 		}
-		return marshalOK(res)
-
-	case "executor.execute_stream":
-		var req rpcExecutorRequest
-		if err := json.Unmarshal(raw, &req); err != nil {
-			return marshalError("invalid_request", err.Error(), http.StatusBadRequest)
-		}
-		res, rpcErr := executeStream(ctx, m, req)
 		if rpcErr != nil {
 			return marshalRPCError(rpcErr)
 		}
@@ -452,8 +428,7 @@ func cliproxyPluginCall(method *C.char, req *C.uint8_t, reqLen C.size_t, resp *C
 		out, _ = marshalError("internal_error", err.Error(), http.StatusInternalServerError)
 	}
 	if len(out) > 0 {
-		ptr := C.CBytes(out)
-		resp.ptr = ptr
+		resp.ptr = C.CBytes(out)
 		resp.len = C.size_t(len(out))
 	}
 	return 0

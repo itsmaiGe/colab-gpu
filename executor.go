@@ -11,6 +11,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -117,14 +118,10 @@ func handleExecutorIdentifier() rpcIdentifierResponse {
 
 // resolveUpstreamTarget returns the upstream HTTP endpoint path, rewritten JSON body,
 // content type, and resolved LiveModel for an ExecutorRequest.
-func resolveUpstreamTarget(mgr *RuntimeManager, req rpcExecutorRequest) (string, []byte, string, LiveModel, error) {
+func resolveUpstreamTarget(mgr *RuntimeManager, req rpcExecutorRequest) (string, []byte, string, LiveModel, *rpcError) {
 	lm, ok := mgr.ResolveUpstreamModel(req.Model)
 	if !ok {
-		return "", nil, "", LiveModel{}, &rpcError{
-			Code:       "model_not_found",
-			Message:    fmt.Sprintf("model %q is not running on Colab", req.Model),
-			HTTPStatus: http.StatusNotFound,
-		}
+		return "", nil, "", LiveModel{}, &rpcError{Code: "model_not_found", Message: fmt.Sprintf("model %q is not running on Colab", req.Model), HTTPStatus: http.StatusNotFound}
 	}
 
 	isImage := strings.EqualFold(req.Format, modelTypeOpenAIImage) ||
@@ -186,11 +183,7 @@ func rewriteJSONModel(raw []byte, upstreamModel string, stream, enforceStream bo
 		}
 	}
 	if enforceStream {
-		if stream {
-			obj["stream"] = json.RawMessage("true")
-		} else {
-			obj["stream"] = json.RawMessage("false")
-		}
+		obj["stream"] = json.RawMessage(strconv.FormatBool(stream))
 	}
 	out, err := json.Marshal(obj)
 	if err != nil {
@@ -243,21 +236,13 @@ func executeNonStream(ctx context.Context, mgr *RuntimeManager, req rpcExecutorR
 	req.Stream = false
 	httpClient, _, err := mgr.BeginInference()
 	if err != nil {
-		return rpcExecutorResponse{}, &rpcError{
-			Code:       "transient_transport",
-			Message:    err.Error(),
-			Retryable:  false,
-			HTTPStatus: http.StatusServiceUnavailable,
-		}
+		return rpcExecutorResponse{}, transportErr(http.StatusServiceUnavailable, err.Error())
 	}
 	defer mgr.EndInference()
 
 	path, body, contentType, lm, targetErr := resolveUpstreamTarget(mgr, req)
 	if targetErr != nil {
-		if re, ok := targetErr.(*rpcError); ok {
-			return rpcExecutorResponse{}, re
-		}
-		return rpcExecutorResponse{}, &rpcError{Code: "request_scoped", Message: targetErr.Error(), HTTPStatus: http.StatusBadRequest}
+		return rpcExecutorResponse{}, targetErr
 	}
 
 	reqCtx, reqCancel := withHostCancel(ctx, req.HostCallbackID)
@@ -274,42 +259,35 @@ func executeNonStream(ctx context.Context, mgr *RuntimeManager, req rpcExecutorR
 
 	resp, err := httpClient.Do(upReq)
 	if err != nil {
-		return rpcExecutorResponse{}, &rpcError{
-			Code:       "transient_transport",
-			Message:    fmt.Sprintf("upstream Colab request failed: %v", err),
-			HTTPStatus: http.StatusBadGateway,
-		}
+		return rpcExecutorResponse{}, transportErr(http.StatusBadGateway, fmt.Sprintf("upstream Colab request failed: %v", err))
 	}
 	defer resp.Body.Close()
 
 	respBody, err := readAllCapped(resp.Body, maxResponseBytes)
 	if err != nil {
-		return rpcExecutorResponse{}, &rpcError{
-			Code:       "transient_transport",
-			Message:    fmt.Sprintf("read Colab response: %v", err),
-			HTTPStatus: http.StatusBadGateway,
-		}
+		return rpcExecutorResponse{}, transportErr(http.StatusBadGateway, fmt.Sprintf("read Colab response: %v", err))
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		code := "upstream_error"
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
-			code = "request_scoped"
-		}
-		return rpcExecutorResponse{}, &rpcError{
-			Code:       code,
-			Message:    fmt.Sprintf("Colab server HTTP %d: %s", resp.StatusCode, cleanErrorBody(respBody, 400)),
-			HTTPStatus: resp.StatusCode,
-		}
+		return rpcExecutorResponse{}, upstreamStatusErr(resp.StatusCode, respBody)
 	}
+	return rpcExecutorResponse{Payload: respBody, Headers: copyResponseHeaders(resp.Header), Attribution: attribution(lm)}, nil
+}
 
-	return rpcExecutorResponse{
-		Payload: respBody,
-		Headers: copyResponseHeaders(resp.Header),
-		Attribution: &rpcUsageAttribution{
-			AuthType: "oauth",
-			Source:   "colab:" + lm.UpstreamID,
-		},
-	}, nil
+func transportErr(status int, msg string) *rpcError {
+	return &rpcError{Code: "transient_transport", Message: msg, HTTPStatus: status}
+}
+
+// upstreamStatusErr reports a non-2xx reply from the model server; 4xx is the caller's fault.
+func upstreamStatusErr(status int, body []byte) *rpcError {
+	code := "upstream_error"
+	if status >= 400 && status < 500 {
+		code = "request_scoped"
+	}
+	return &rpcError{Code: code, Message: fmt.Sprintf("Colab server HTTP %d: %s", status, cleanErrorBody(body, 400)), HTTPStatus: status}
+}
+
+func attribution(lm LiveModel) *rpcUsageAttribution {
+	return &rpcUsageAttribution{AuthType: "oauth", Source: "colab:" + lm.UpstreamID}
 }
 
 // executeStream opens the upstream SSE request, verifies 2xx headers synchronously, and when
@@ -319,11 +297,7 @@ func executeStream(ctx context.Context, mgr *RuntimeManager, req rpcExecutorRequ
 	req.Stream = true
 	httpClient, _, err := mgr.BeginInference()
 	if err != nil {
-		return rpcExecutorStreamResponse{}, &rpcError{
-			Code:       "transient_transport",
-			Message:    err.Error(),
-			HTTPStatus: http.StatusServiceUnavailable,
-		}
+		return rpcExecutorStreamResponse{}, transportErr(http.StatusServiceUnavailable, err.Error())
 	}
 	handedOff := false
 	defer func() {
@@ -334,10 +308,7 @@ func executeStream(ctx context.Context, mgr *RuntimeManager, req rpcExecutorRequ
 
 	path, body, contentType, lm, targetErr := resolveUpstreamTarget(mgr, req)
 	if targetErr != nil {
-		if re, ok := targetErr.(*rpcError); ok {
-			return rpcExecutorStreamResponse{}, re
-		}
-		return rpcExecutorStreamResponse{}, &rpcError{Code: "request_scoped", Message: targetErr.Error(), HTTPStatus: http.StatusBadRequest}
+		return rpcExecutorStreamResponse{}, targetErr
 	}
 
 	streamID := strings.TrimSpace(req.StreamID)
@@ -357,11 +328,7 @@ func executeStream(ctx context.Context, mgr *RuntimeManager, req rpcExecutorRequ
 		if guard.stalled.Load() {
 			err = fmt.Errorf("no response within %s", streamIdleTimeout)
 		}
-		return rpcExecutorStreamResponse{}, &rpcError{
-			Code:       "transient_transport",
-			Message:    fmt.Sprintf("upstream Colab stream failed: %v", err),
-			HTTPStatus: http.StatusBadGateway,
-		}
+		return rpcExecutorStreamResponse{}, transportErr(http.StatusBadGateway, fmt.Sprintf("upstream Colab stream failed: %v", err))
 	}
 	guard.progress()
 
@@ -369,25 +336,14 @@ func executeStream(ctx context.Context, mgr *RuntimeManager, req rpcExecutorRequ
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
 		guard.stop()
-		code := "upstream_error"
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
-			code = "request_scoped"
-		}
-		return rpcExecutorStreamResponse{}, &rpcError{
-			Code:       code,
-			Message:    fmt.Sprintf("Colab server HTTP %d: %s", resp.StatusCode, cleanErrorBody(errBody, 400)),
-			HTTPStatus: resp.StatusCode,
-		}
+		return rpcExecutorStreamResponse{}, upstreamStatusErr(resp.StatusCode, errBody)
 	}
 
 	outHeaders := copyResponseHeaders(resp.Header)
 	if outHeaders.Get("Content-Type") == "" {
 		outHeaders.Set("Content-Type", "text/event-stream")
 	}
-	attr := &rpcUsageAttribution{
-		AuthType: "oauth",
-		Source:   "colab:" + lm.UpstreamID,
-	}
+	attr := attribution(lm)
 
 	// Async streaming contract for CPA v8 streamBridge: return headers immediately and push
 	// SSE frames from a background goroutine so the 16-chunk bridge buffer never deadlocks.
@@ -405,11 +361,7 @@ func executeStream(ctx context.Context, mgr *RuntimeManager, req rpcExecutorRequ
 	if err != nil {
 		return rpcExecutorStreamResponse{}, &rpcError{Code: "stream_truncated", Message: err.Error(), HTTPStatus: http.StatusBadGateway}
 	}
-	return rpcExecutorStreamResponse{
-		Headers:     outHeaders,
-		Chunks:      []rpcExecutorStreamChunk{{Payload: all}},
-		Attribution: attr,
-	}, nil
+	return rpcExecutorStreamResponse{Headers: outHeaders, Chunks: []rpcExecutorStreamChunk{{Payload: all}}, Attribution: attr}, nil
 }
 
 // pumpUpstreamSSE streams complete SSE events from respBody to CPA via host.stream.emit,
@@ -427,10 +379,7 @@ func pumpUpstreamSSE(mgr *RuntimeManager, respBody io.ReadCloser, guard *streamG
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			finish(rpcHostStreamCloseRequest{
-				StreamID: streamID,
-				Error:    fmt.Sprintf("stream panic: %v", r),
-			})
+			finish(rpcHostStreamCloseRequest{StreamID: streamID, Error: fmt.Sprintf("stream panic: %v", r)})
 			return
 		}
 		finish(rpcHostStreamCloseRequest{StreamID: streamID})
@@ -453,10 +402,7 @@ func pumpUpstreamSSE(mgr *RuntimeManager, respBody io.ReadCloser, guard *streamG
 		payload := bytes.Clone(eventBuf.Bytes())
 		eventBuf.Reset()
 		mgr.TouchActivity()
-		return streamEmitFn(rpcHostStreamEmitRequest{
-			StreamID: streamID,
-			Payload:  payload,
-		})
+		return streamEmitFn(rpcHostStreamEmitRequest{StreamID: streamID, Payload: payload})
 	}
 
 	lineLen := 0

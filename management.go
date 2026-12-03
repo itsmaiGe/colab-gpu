@@ -64,54 +64,54 @@ func handleManagementRequest(ctx context.Context, mgr *RuntimeManager, req rpcMa
 		var spec VMSpec
 		if len(bytes.TrimSpace(req.Body)) > 0 {
 			if err := json.Unmarshal(req.Body, &spec); err != nil {
-				return jsonResp(http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
+				return errResp(http.StatusBadRequest, "invalid JSON: "+err.Error())
 			}
 		}
 		if err := mgr.StartVM(spec); err != nil {
-			return jsonResp(http.StatusConflict, map[string]any{"error": err.Error()})
+			return errResp(http.StatusConflict, err.Error())
 		}
 		return jsonResp(http.StatusAccepted, map[string]any{"ok": true, "phase": phaseAssigning})
 
 	case method == http.MethodPost && strings.HasSuffix(path, "/colab/vm/stop"):
 		if err := mgr.StopVM(ctx, "manual stop"); err != nil {
-			return jsonResp(http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return errResp(http.StatusInternalServerError, err.Error())
 		}
 		return jsonResp(http.StatusOK, map[string]any{"ok": true, "phase": phaseIdle})
 
 	case method == http.MethodPost && strings.HasSuffix(path, "/colab/model/start"):
 		var spec ModelSpec
 		if err := json.Unmarshal(req.Body, &spec); err != nil {
-			return jsonResp(http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
+			return errResp(http.StatusBadRequest, "invalid JSON: "+err.Error())
 		}
 		if err := mgr.StartModel(spec); err != nil {
-			return jsonResp(http.StatusConflict, map[string]any{"error": err.Error()})
+			return errResp(http.StatusConflict, err.Error())
 		}
 		return jsonResp(http.StatusAccepted, map[string]any{"ok": true, "phase": phaseLoadingModel})
 
 	case method == http.MethodPost && strings.HasSuffix(path, "/colab/model/stop"):
 		if err := mgr.StopModel(ctx); err != nil {
-			return jsonResp(http.StatusConflict, map[string]any{"error": err.Error()})
+			return errResp(http.StatusConflict, err.Error())
 		}
 		return jsonResp(http.StatusOK, map[string]any{"ok": true, "phase": phaseOnline})
 
 	case method == http.MethodPost && strings.HasSuffix(path, "/colab/sync-models"):
 		models, err := mgr.SyncModels(ctx)
 		if err != nil {
-			return jsonResp(http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return errResp(http.StatusBadRequest, err.Error())
 		}
 		return jsonResp(http.StatusOK, map[string]any{"ok": true, "live_models": models})
 
 	case method == http.MethodPost && strings.HasSuffix(path, "/colab/cleanup"):
 		n, err := mgr.CleanupOrphans(ctx)
 		if err != nil {
-			return jsonResp(http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return errResp(http.StatusBadRequest, err.Error())
 		}
 		return jsonResp(http.StatusOK, map[string]any{"ok": true, "cleaned": n})
 
 	case method == http.MethodPost && strings.HasSuffix(path, "/colab/oauth/start"):
 		authURL, err := mgr.colab.StartOAuth()
 		if err != nil {
-			return jsonResp(http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return errResp(http.StatusInternalServerError, err.Error())
 		}
 		return jsonResp(http.StatusOK, map[string]any{"url": authURL})
 
@@ -120,10 +120,10 @@ func handleManagementRequest(ctx context.Context, mgr *RuntimeManager, req rpcMa
 			Code string `json:"code"`
 		}
 		if err := json.Unmarshal(req.Body, &payload); err != nil {
-			return jsonResp(http.StatusBadRequest, map[string]any{"error": "invalid JSON"})
+			return errResp(http.StatusBadRequest, "invalid JSON")
 		}
 		if err := mgr.colab.ExchangeOAuthCode(ctx, payload.Code); err != nil {
-			return jsonResp(http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return errResp(http.StatusBadRequest, err.Error())
 		}
 		mgr.SyncHostAuth()
 		if len(mgr.pendingReleases()) > 0 {
@@ -133,7 +133,7 @@ func handleManagementRequest(ctx context.Context, mgr *RuntimeManager, req rpcMa
 
 	case method == http.MethodPost && strings.HasSuffix(path, "/colab/oauth/disconnect"):
 		if err := mgr.colab.ClearAuth(); err != nil {
-			return jsonResp(http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return errResp(http.StatusInternalServerError, err.Error())
 		}
 		mgr.SyncHostAuth()
 		return jsonResp(http.StatusOK, map[string]any{"ok": true})
@@ -142,7 +142,7 @@ func handleManagementRequest(ctx context.Context, mgr *RuntimeManager, req rpcMa
 		return handleColabProxy(ctx, mgr, req)
 
 	default:
-		return jsonResp(http.StatusNotFound, map[string]any{"error": "route not found"})
+		return errResp(http.StatusNotFound, "route not found")
 	}
 }
 
@@ -151,14 +151,14 @@ func handleManagementRequest(ctx context.Context, mgr *RuntimeManager, req rpcMa
 func handleColabProxy(ctx context.Context, mgr *RuntimeManager, req rpcManagementRequest) rpcManagementResponse {
 	httpClient, _, err := mgr.BeginInference()
 	if err != nil {
-		return jsonResp(http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+		return errResp(http.StatusServiceUnavailable, err.Error())
 	}
 	defer mgr.EndInference()
 
 	targetPath := strings.TrimSpace(req.Query.Get("path"))
 	if targetPath == "" || !strings.HasPrefix(targetPath, "/") || strings.HasPrefix(targetPath, "//") ||
 		strings.Contains(targetPath, "://") || strings.ContainsAny(targetPath, "\r\n\x00") {
-		return jsonResp(http.StatusBadRequest, map[string]any{"error": "query parameter 'path' must be a valid relative path starting with '/'"})
+		return errResp(http.StatusBadRequest, "query parameter 'path' must be a valid relative path starting with '/'")
 	}
 	targetMethod := strings.ToUpper(strings.TrimSpace(req.Query.Get("method")))
 	if targetMethod == "" {
@@ -167,14 +167,14 @@ func handleColabProxy(ctx context.Context, mgr *RuntimeManager, req rpcManagemen
 	switch targetMethod {
 	case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodHead, http.MethodOptions:
 	default:
-		return jsonResp(http.StatusBadRequest, map[string]any{"error": "unsupported proxy HTTP method"})
+		return errResp(http.StatusBadRequest, "unsupported proxy HTTP method")
 	}
 
 	proxyCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	upReq, err := http.NewRequestWithContext(proxyCtx, targetMethod, "http://colab.local"+targetPath, bytes.NewReader(req.Body))
 	if err != nil {
-		return jsonResp(http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return errResp(http.StatusBadRequest, err.Error())
 	}
 	if ct := req.Headers.Get("Content-Type"); ct != "" {
 		upReq.Header.Set("Content-Type", ct)
@@ -185,23 +185,23 @@ func handleColabProxy(ctx context.Context, mgr *RuntimeManager, req rpcManagemen
 
 	resp, err := httpClient.Do(upReq)
 	if err != nil {
-		return jsonResp(http.StatusBadGateway, map[string]any{"error": fmt.Sprintf("colab proxy error: %v", err)})
+		return errResp(http.StatusBadGateway, fmt.Sprintf("colab proxy error: %v", err))
 	}
 	defer resp.Body.Close()
 
 	body, err := readAllCapped(resp.Body, maxResponseBytes)
 	if err != nil {
-		return jsonResp(http.StatusBadGateway, map[string]any{"error": err.Error()})
+		return errResp(http.StatusBadGateway, err.Error())
 	}
 	hdr := make(http.Header)
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		hdr.Set("Content-Type", ct)
 	}
-	return rpcManagementResponse{
-		StatusCode: resp.StatusCode,
-		Headers:    hdr,
-		Body:       body,
-	}
+	return rpcManagementResponse{StatusCode: resp.StatusCode, Headers: hdr, Body: body}
+}
+
+func errResp(status int, msg string) rpcManagementResponse {
+	return jsonResp(status, map[string]any{"error": msg})
 }
 
 func jsonResp(status int, payload any) rpcManagementResponse {

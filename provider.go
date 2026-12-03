@@ -14,13 +14,7 @@ import (
 func handleAuthIdentifier() rpcIdentifierResponse {
 	return rpcIdentifierResponse{
 		Identifier: providerID,
-		Entries: []rpcAuthProviderEntry{
-			{
-				Identifier: providerID,
-				Name:       pluginName,
-				Logo:       colabLogoDataURI,
-			},
-		},
+		Entries:    []rpcAuthProviderEntry{{Identifier: providerID, Name: pluginName, Logo: colabLogoDataURI}},
 	}
 }
 
@@ -59,19 +53,14 @@ func handleAuthParse(raw []byte) (rpcAuthParseResponse, error) {
 				"active": doc.Active,
 				"gpu":    doc.GPU,
 			},
-			Attributes: map[string]string{
-				"source": "colab-gpu-plugin",
-			},
+			Attributes: map[string]string{"source": "colab-gpu-plugin"},
 		},
 	}, nil
 }
 
 // StaticModels intentionally returns an empty slice so zero colab/* models exist when stopped.
 func handleModelStatic() rpcModelResponse {
-	return rpcModelResponse{
-		Provider: providerID,
-		Models:   []rpcModelInfo{},
-	}
+	return rpcModelResponse{Provider: providerID, Models: []rpcModelInfo{}}
 }
 
 // ModelsForAuth returns ONLY models currently serving on an active Colab VM.
@@ -104,10 +93,7 @@ func handleModelForAuth(mgr *RuntimeManager, raw []byte) (rpcModelResponse, erro
 			SupportedOutputModalities: outMod,
 		})
 	}
-	return rpcModelResponse{
-		Provider: providerID,
-		Models:   models,
-	}, nil
+	return rpcModelResponse{Provider: providerID, Models: models}, nil
 }
 
 func handleQuotaIdentifier() rpcIdentifierResponse {
@@ -134,16 +120,14 @@ func handleQuotaFetch(ctx context.Context, mgr *RuntimeManager) (rpcQuotaFetchRe
 		return rpcQuotaFetchResponse{}, err
 	}
 
-	bal := ccu.CurrentBalance
-	if math.IsNaN(bal) || math.IsInf(bal, 0) || bal < 0 {
-		bal = 0
+	// Non-finite or negative values from the API are shown as 0, everything rounded to cents.
+	clean := func(v float64) float64 {
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			return 0
+		}
+		return math.Round(v*100) / 100
 	}
-	rate := ccu.ConsumptionRateHourly
-	if math.IsNaN(rate) || math.IsInf(rate, 0) || rate < 0 {
-		rate = 0
-	}
-	bal = math.Round(bal*100) / 100
-	rate = math.Round(rate*100) / 100
+	bal, rate := clean(ccu.CurrentBalance), clean(ccu.ConsumptionRateHourly)
 
 	remainingFrac := 1.0
 	if bal <= 0 {
@@ -163,17 +147,9 @@ func handleQuotaFetch(ctx context.Context, mgr *RuntimeManager) (rpcQuotaFetchRe
 			{Key: "cu_rate", Label: "Burn Rate", Value: rate, Unit: "CU/hr", Format: "number"},
 			{Key: "active_runtimes", Label: "Active VMs", Value: float64(ccu.AssignmentsCount), Format: "number"},
 		},
-		Groups: []rpcQuotaGroup{
-			{
-				DisplayName: "Google Colab Compute Units",
-				Buckets: []rpcQuotaBucket{
-					{
-						Window:            "balance",
-						RemainingFraction: remainingFrac,
-						Description:       desc,
-					},
-				},
-			},
-		},
+		Groups: []rpcQuotaGroup{{
+			DisplayName: "Google Colab Compute Units",
+			Buckets:     []rpcQuotaBucket{{Window: "balance", RemainingFraction: remainingFrac, Description: desc}},
+		}},
 	}, nil
 }

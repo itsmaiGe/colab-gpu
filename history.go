@@ -154,14 +154,7 @@ func (s *UsageStore) Record(sess UsageSession) error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := make([]UsageSession, 0, minInt(len(s.sessions)+1, maxStoredSessions))
-	next = append(next, sess)
-	if len(s.sessions) >= maxStoredSessions {
-		next = append(next, s.sessions[:maxStoredSessions-1]...)
-	} else {
-		next = append(next, s.sessions...)
-	}
-	s.sessions = next
+	s.sessions = append([]UsageSession{sess}, s.sessions[:min(len(s.sessions), maxStoredSessions-1)]...)
 	s.version++
 	return s.saveLocked()
 }
@@ -182,8 +175,7 @@ func (s *UsageStore) Report(days int, now time.Time) UsageReport {
 	}
 
 	s.mu.RLock()
-	all := make([]UsageSession, len(s.sessions))
-	copy(all, s.sessions)
+	all := append([]UsageSession(nil), s.sessions...)
 	s.mu.RUnlock()
 
 	loc := now.Location()
@@ -238,11 +230,4 @@ func (s *UsageStore) Report(days int, now time.Time) UsageReport {
 
 func roundCU(v float64) float64 {
 	return math.Round(v*100) / 100
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
