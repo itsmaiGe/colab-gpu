@@ -54,8 +54,12 @@ func TestVMSpecAndModelSpecValidationAndSafety(t *testing.T) {
 		!strings.Contains(script, "kill -TERM -\"$OLD\"") {
 		t.Fatalf("unexpected vllm script:\n%s", script)
 	}
-	if strings.Contains(script, "--dtype") {
-		t.Fatalf("A100 vllm script should not auto-add --dtype half:\n%s", script)
+	if strings.Contains(script, "--dtype") || !strings.Contains(script, "'--enable-prompt-tokens-details'") {
+		t.Fatalf("A100 vllm script: want cache report flag, no --dtype half:\n%s", script)
+	}
+	sg, err := buildRunnerScript(ModelSpec{Runner: "sglang", Model: "Qwen/Qwen3-8B", Port: 30000}, "L4")
+	if err != nil || !strings.Contains(sg, "'--enable-cache-report'") {
+		t.Fatalf("sglang script must report cache hits, err=%v\n%s", err, sg)
 	}
 
 	// Tesla T4 (SM 7.5) auto-adds --dtype half for vLLM unless user overrides --dtype.
@@ -554,6 +558,14 @@ func TestExecutorMultimodalRoutingAndRewrite(t *testing.T) {
 	if err != nil || path != "/v1/chat/completions" || lm.UpstreamID != "demo-llm" ||
 		!strings.Contains(string(body), `"model":"demo-llm"`) || !strings.Contains(string(body), `"stream":false`) {
 		t.Fatalf("chat route mismatch: path=%s body=%s lm=%+v err=%v", path, string(body), lm, err)
+	}
+
+	if strings.Contains(string(body), "stream_options") {
+		t.Fatalf("non-stream chat must not carry stream_options: %s", body)
+	}
+	// Streams always ask the engine for a final usage chunk, keeping the client's other options.
+	if got := string(rewriteJSONModel([]byte(`{"model":"x","stream_options":{"continuous_usage_stats":true}}`), "demo-llm", true, true)); !strings.Contains(got, `"stream_options":{"continuous_usage_stats":true,"include_usage":true}`) {
+		t.Fatalf("stream must request usage: %s", got)
 	}
 
 	// Image generation prompt containing literal "image" must NOT misroute to /v1/images/edits,

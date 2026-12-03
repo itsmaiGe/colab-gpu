@@ -291,10 +291,11 @@ func buildRunnerScript(spec ModelSpec, assignedGPU string) (string, error) {
 
 	switch spec.Runner {
 	case runnerVLLM:
-		extraRaw := spec.ExtraArgs
+		// Report prefix-cache hits in usage.prompt_tokens_details so CPA/Keeper can show cache rates.
+		extraRaw := withDefaultFlag(spec.ExtraArgs, "--enable-prompt-tokens-details")
 		// Tesla T4 (Turing SM 7.5) lacks bfloat16; auto-default to float16 unless user overrides --dtype.
-		if strings.EqualFold(strings.TrimSpace(assignedGPU), "T4") && !strings.Contains(extraRaw, "--dtype") {
-			extraRaw = strings.TrimSpace(extraRaw + " --dtype half")
+		if strings.EqualFold(strings.TrimSpace(assignedGPU), "T4") {
+			extraRaw = withDefaultFlag(extraRaw, "--dtype", "half")
 		}
 		extra, err := quoteSafeArgs(extraRaw)
 		if err != nil {
@@ -311,7 +312,7 @@ func buildRunnerScript(spec ModelSpec, assignedGPU string) (string, error) {
 		fmt.Fprintf(&b, "echo $! > %s\n", remotePIDFile)
 
 	case runnerSGLang:
-		extra, err := quoteSafeArgs(spec.ExtraArgs)
+		extra, err := quoteSafeArgs(withDefaultFlag(spec.ExtraArgs, "--enable-cache-report"))
 		if err != nil {
 			return "", err
 		}
@@ -361,6 +362,14 @@ func buildRunnerScript(spec ModelSpec, assignedGPU string) (string, error) {
 	fmt.Fprintf(&b, "if [ -z \"$PID\" ] || ! kill -0 \"$PID\" 2>/dev/null; then tail -n 30 %s; exit 1; fi\n", remoteLogFile)
 	b.WriteString("echo \"[colab-gpu] Process started (PID $PID)\"\n")
 	return b.String(), nil
+}
+
+// withDefaultFlag appends flag (and its value, if any) unless the user already set it in extra.
+func withDefaultFlag(extra, flag string, value ...string) string {
+	if strings.Contains(extra, flag) {
+		return extra
+	}
+	return strings.TrimSpace(strings.Join(append([]string{extra, flag}, value...), " "))
 }
 
 // DiscoverModels queries the running OpenAI-compatible server inside Colab via /v1/models

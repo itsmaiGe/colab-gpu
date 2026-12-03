@@ -184,6 +184,17 @@ func rewriteJSONModel(raw []byte, upstreamModel string, stream, enforceStream bo
 	}
 	if enforceStream {
 		obj["stream"] = json.RawMessage(strconv.FormatBool(stream))
+		clientOpts := obj["stream_options"]
+		delete(obj, "stream_options") // engines reject stream_options on non-stream requests
+		if stream {
+			// vLLM/SGLang/Ollama only send token usage in streams when asked; CPA and Keeper need it.
+			opts := map[string]json.RawMessage{}
+			_ = json.Unmarshal(clientOpts, &opts)
+			opts["include_usage"] = json.RawMessage("true")
+			if enc, err := json.Marshal(opts); err == nil {
+				obj["stream_options"] = enc
+			}
+		}
 	}
 	out, err := json.Marshal(obj)
 	if err != nil {
