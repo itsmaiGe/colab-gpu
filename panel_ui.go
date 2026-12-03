@@ -196,7 +196,6 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
 .colab-collapsible[open] > summary::after { transform: rotate(180deg); }
 .colab-collapsible > summary + * { border-top: 1px solid var(--border-color); }
 .colab-collapsible-body { padding: 14px; }
-.colab-chart-wrap + .colab-collapsible { margin-top: 12px; }
 /* A whole card can be the collapsible; its summary is then the card header. */
 .card.colab-collapsible { padding: 0; border-radius: 12px; }
 .card.colab-collapsible > summary { margin: 0; padding: 18px 24px; }
@@ -227,16 +226,22 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
 }
 .colab-chart-wrap { position: relative; margin: 14px 0 6px; padding: 0; width: 100%; }
 .colab-chart-svg { display: block; overflow: visible; }
-.colab-hm-cell { cursor: pointer; transition: filter .12s, stroke .12s; }
+.colab-hm-cell { transition: filter .12s, stroke .12s; }
 .colab-hm-cell:hover { stroke: var(--text-primary) !important; stroke-width: 1.5 !important; filter: brightness(1.06); }
+.colab-hm-cell.has-data { cursor: pointer; }
+.colab-hm-cell.selected { stroke: var(--primary-color) !important; stroke-width: 2 !important; }
 .colab-chart-tip { position: absolute; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: var(--text-primary); color: var(--bg-primary); font-size: 12px; font-weight: 500; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -10px; opacity: 0; transition: opacity .12s; z-index: 20; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
 .colab-chart-tip.show { opacity: 1; }
-/* Session history: one line per session, columns aligned across rows */
-.colab-sessions { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 16px; max-height: 360px; overflow-y: auto; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-.colab-session { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; padding: 8px 14px; }
-.colab-session + .colab-session { border-top: 1px solid var(--border-color); }
+/* Session history under the heatmap: a header per day, one line per session, columns aligned */
+.colab-sessions-head { display: flex; justify-content: space-between; align-items: center; min-height: 30px; margin: 12px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.colab-sessions { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 16px; border: 1px solid var(--border-color); border-radius: var(--radius-md, 8px); overflow: hidden; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.colab-sessions > * { grid-column: 1 / -1; padding: 8px 14px; }
+.colab-sessions > * + * { border-top: 1px solid var(--border-color); }
+.colab-session { display: grid; grid-template-columns: subgrid; align-items: baseline; }
+.colab-session-day { display: flex; justify-content: space-between; padding-block: 6px; background: var(--bg-secondary); font-size: 12px; font-weight: 600; }
 .colab-session-title { color: var(--text-primary); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .colab-session-cu { color: var(--text-primary); font-weight: 600; text-align: right; }
+.colab-sessions-foot { display: flex; justify-content: center; margin-top: 10px; }
 @media (max-width: 640px) {
   .colab-sessions { display: block; }
   .colab-session { display: flex; flex-wrap: wrap; gap: 2px 12px; }
@@ -422,10 +427,16 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
         <svg id="usageChart" class="colab-chart-svg" role="img" aria-label="Daily Compute Units Activity"></svg>
         <div id="usageTip" class="colab-chart-tip colab-mono"></div>
       </div>
-      <details id="usageDetails" class="colab-collapsible colab-hidden">
-        <summary><span data-i18n="usageDetails"></span></summary>
+      <div id="usageList" class="colab-hidden">
+        <div class="colab-sessions-head">
+          <span data-i18n="usageDetails"></span>
+          <button type="button" id="btnUsageAll" data-i18n="showAll" class="btn btn-ghost btn-sm colab-hidden" onclick="selectUsageDate('')"></button>
+        </div>
         <div id="usageSessions" class="colab-sessions"></div>
-      </details>
+        <div id="usageOlder" class="colab-sessions-foot colab-hidden">
+          <button type="button" id="btnUsageOlder" data-i18n="olderUsage" class="btn btn-secondary btn-sm" onclick="fetchUsage(true)"></button>
+        </div>
+      </div>
     </section>
 
     <!-- Logs (hidden when empty) -->
@@ -537,6 +548,9 @@ const I18N = {
     externalVms: n => '账号内另有 ' + n + ' 个非本插件实例',
     pendingRelease: n => '待释放 ' + n,
     usageDetails: '消耗明细',
+    showAll: '显示全部',
+    dayLabel: d => (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()],
+    olderUsage: '加载更早',
     hmMonths: ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
     hmDays: { 1: '一', 3: '三', 5: '五' },
     noModelLoaded: '未加载模型',
@@ -582,6 +596,9 @@ const I18N = {
     externalVms: n => n + ' other VM(s) on this account',
     pendingRelease: n => n + ' pending release',
     usageDetails: 'Session History',
+    showAll: 'Show all',
+    dayLabel: d => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
+    olderUsage: 'Load earlier',
     hmMonths: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
     hmDays: { 1: 'Mon', 3: 'Wed', 5: 'Fri' },
     noModelLoaded: 'No model loaded',
@@ -607,6 +624,7 @@ let currentRunner = 'vllm';
 let lastState = null, lastUsage = null, lastUsageVersion = -1, seenNoticeSeq = null;
 let pollTimer = null, statusReqSeq = 0, usageReqSeq = 0;
 let gpuOptionsSig = '', idleTouched = false;
+let usageDate = ''; // heatmap day the session list is narrowed to; '' = most recent days
 
 const $ = id => document.getElementById(id);
 const show = (id, on) => $(id).classList.toggle('colab-hidden', !on);
@@ -1063,26 +1081,46 @@ function parseTime(iso) {
   return d && !isNaN(d.getTime()) ? d : null;
 }
 
-function formatShortTime(iso) {
-  const d = parseTime(iso);
-  if (!d) return iso || '';
-  return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + formatClock(iso);
+// YYYY-MM-DD as a local date (new Date('YYYY-MM-DD') would be UTC midnight).
+function localDate(s) {
+  const p = String(s || '').split('-');
+  return new Date(parseInt(p[0], 10) || 2026, (parseInt(p[1], 10) || 1) - 1, parseInt(p[2], 10) || 1);
 }
+
+const cuText = (v, estimated) => (estimated ? '~' : '') + (v || 0).toFixed(2) + ' CU';
 
 function formatClock(iso) {
   const d = parseTime(iso);
   return d ? pad2(d.getHours()) + ':' + pad2(d.getMinutes()) : '';
 }
 
-async function fetchUsage() {
+// The server sends one page of sessions: a single day (usageDate) or the 7 most recent days
+// with sessions; older=true appends the next page before the oldest day already shown.
+async function fetchUsage(older) {
   if (!getMgmtKey()) return renderUsage(emptyUsageReport());
+  const prev = lastUsage;
+  if (older && !(prev && prev.older)) return;
   const reqId = ++usageReqSeq;
+  const q = usageDate ? '&date=' + usageDate : (older ? '&before=' + prev.older : '');
+  $('btnUsageOlder').disabled = !!older;
   try {
-    const rep = await api('colab/usage?days=365&tz=' + new Date().getTimezoneOffset());
-    if (reqId === usageReqSeq) renderUsage(rep);
+    const rep = await api('colab/usage?days=365&tz=' + new Date().getTimezoneOffset() + q);
+    if (reqId !== usageReqSeq) return;
+    if (older && !usageDate) rep.sessions = prev.sessions.concat(rep.sessions || []);
+    renderUsage(rep);
   } catch (e) {
-    if (reqId === usageReqSeq && !lastUsage) renderUsage(emptyUsageReport());
+    if (reqId !== usageReqSeq) return;
+    if (older) toast(e.message);
+    else if (!lastUsage) renderUsage(emptyUsageReport());
+  } finally {
+    $('btnUsageOlder').disabled = false;
   }
+}
+
+// Clicking a heatmap day narrows the list to it; clicking it again (or "Show all") goes back.
+function selectUsageDate(date) {
+  usageDate = usageDate === date ? '' : date;
+  fetchUsage();
 }
 
 function renderUsage(rep) {
@@ -1095,22 +1133,38 @@ function renderUsage(rep) {
   addPill(pills, t('usageTotal')(totalCU.toFixed(2)), true);
   addPill(pills, t('usageRuns')(totalRuns), false);
   renderUsageHeatmap(r.daily || []);
+  renderSessions(r.sessions || [], r.older);
+}
 
-  const sessions = r.sessions || [];
-  show('usageDetails', sessions.length);
-  if (!sessions.length) $('usageDetails').open = false;
-  const reasons = t('stopReasons') || {};
-  $('usageSessions').replaceChildren(...sessions.map(s => {
+// Sessions arrive newest first in whole days; each day gets a header with its CU total.
+function renderSessions(sessions, older) {
+  show('usageList', sessions.length || usageDate);
+  show('btnUsageAll', usageDate);
+  show('usageOlder', older && !usageDate);
+  const reasons = t('stopReasons') || {}, days = new Map();
+  sessions.forEach(s => {
+    const d = parseTime(s.started_at), key = d ? ymd(d) : '';
+    if (!days.has(key)) days.set(key, []);
+    days.get(key).push(s);
+  });
+  const row = s => {
     const gpuLabel = s.device_name ? (s.device_name + (s.gpu && !s.device_name.includes(s.gpu) ? (' (' + s.gpu + ')') : '')) : (s.gpu || 'Colab VM');
     const modelLabel = (s.models && s.models.length) ? s.models.join(', ') : t('noModelLoaded');
-    const row = h('div', 'colab-session'), title = h('span', 'colab-session-title', gpuLabel + ' · ' + modelLabel);
+    const el = h('div', 'colab-session'), title = h('span', 'colab-session-title', gpuLabel + ' · ' + modelLabel);
     title.title = title.textContent;
-    row.append(
-      h('span', '', formatShortTime(s.started_at) + (s.ended_at ? (' – ' + formatClock(s.ended_at)) : '')),
+    el.append(
+      h('span', '', formatClock(s.started_at) + (s.ended_at ? (' – ' + formatClock(s.ended_at)) : '')),
       title,
       h('span', '', [formatDuration(s.duration_sec), reasons[s.stop_reason] || s.stop_reason || ''].filter(Boolean).join(' · ')),
-      h('span', 'colab-session-cu', (s.estimated ? '~' : '') + (s.cu_used || 0).toFixed(2) + ' CU'));
-    return row;
+      h('span', 'colab-session-cu', cuText(s.cu_used, s.estimated)));
+    return el;
+  };
+  $('usageSessions').replaceChildren(...[...days].flatMap(([key, list]) => {
+    const head = h('div', 'colab-session-day');
+    head.append(
+      h('span', '', key ? t('dayLabel')(localDate(key)) : '—'),
+      h('span', '', cuText(list.reduce((sum, s) => sum + (s.cu_used || 0), 0), list.some(s => s.estimated))));
+    return [head, ...list.map(row)];
   }));
 }
 
@@ -1120,10 +1174,6 @@ function renderUsageHeatmap(daily) {
   const svg = $('usageChart'), tip = $('usageTip'), wrap = $('usageChartWrap');
   svg.innerHTML = '';
   if (!daily || !daily.length) return;
-  const parseLocalDate = (s) => {
-    const p = String(s || '').split('-');
-    return new Date(parseInt(p[0], 10) || 2026, (parseInt(p[1], 10) || 1) - 1, parseInt(p[2], 10) || 1);
-  };
   const el = (tag, attrs, text) => {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const k in attrs) node.setAttribute(k, String(attrs[k]));
@@ -1137,7 +1187,7 @@ function renderUsageHeatmap(daily) {
   const allWeeks = [];
   let week = new Array(7).fill(null);
   daily.forEach((d, idx) => {
-    const dow = parseLocalDate(d.date).getDay();
+    const dow = localDate(d.date).getDay();
     if (dow === 0 && idx > 0) {
       allWeeks.push(week);
       week = new Array(7).fill(null);
@@ -1175,7 +1225,7 @@ function renderUsageHeatmap(daily) {
   weeks.forEach((w, i) => {
     const first = w.find(Boolean);
     if (!first) return;
-    const mIdx = parseLocalDate(first.date).getMonth();
+    const mIdx = localDate(first.date).getMonth();
     const text = months[mIdx] || String(mIdx + 1);
     if (i === 0 || !raw.length || raw[raw.length - 1].text !== text) raw.push({ i, text });
   });
@@ -1188,7 +1238,8 @@ function renderUsageHeatmap(daily) {
     const val = d.cu || 0;
     const sq = el('rect', {
       x: padL + col * step, y: padT + row * step, width: size, height: size, rx: radius, ry: radius,
-      fill: 'var(--colab-hm-' + levelFor(val) + ')', stroke: 'var(--colab-hm-border)', 'stroke-width': 1, class: 'colab-hm-cell'
+      fill: 'var(--colab-hm-' + levelFor(val) + ')', stroke: 'var(--colab-hm-border)', 'stroke-width': 1,
+      class: 'colab-hm-cell' + (d.sessions > 0 ? ' has-data' : '') + (d.date === usageDate ? ' selected' : '')
     });
     const showTip = () => {
       const sr = sq.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
@@ -1201,7 +1252,10 @@ function renderUsageHeatmap(daily) {
     };
     sq.addEventListener('mouseenter', showTip);
     sq.addEventListener('mouseleave', () => tip.classList.remove('show'));
-    sq.addEventListener('click', showTip);
+    sq.addEventListener('click', () => {
+      showTip();
+      if (d.sessions > 0) selectUsageDate(d.date);
+    });
   }));
 }
 

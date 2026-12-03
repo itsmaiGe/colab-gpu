@@ -226,7 +226,7 @@ func (m *RuntimeManager) setNoticeLocked(msg string) {
 	m.noticeMsg = msg
 }
 
-func (m *RuntimeManager) UsageReport(days, tzOffsetMin int, hasTZ bool) UsageReport {
+func (m *RuntimeManager) UsageReport(days, tzOffsetMin int, hasTZ bool, f SessionFilter) UsageReport {
 	now := time.Now()
 	if hasTZ {
 		// JS Date.getTimezoneOffset() returns UTC - local in minutes (e.g. -480 for UTC+8).
@@ -237,7 +237,7 @@ func (m *RuntimeManager) UsageReport(days, tzOffsetMin int, hasTZ bool) UsageRep
 		}
 		now = now.In(time.FixedZone("client", -tzOffsetMin*60))
 	}
-	return m.usage.Report(days, now)
+	return m.usage.Report(days, now, f)
 }
 
 func isProgressLogLine(s string) bool {

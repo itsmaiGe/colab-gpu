@@ -34,21 +34,46 @@ const NOW = dataDir ? new Date() : new Date('2026-12-01T12:00:00');
 const at = (daysAgo, h, m) => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - daysAgo, h, m).toISOString();
 const pad = n => String(n).padStart(2, '0');
 
+const dayKey = iso => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const RIGS = [
+  ['A100', 'NVIDIA A100-SXM4-40GB', ['Qwen/Qwen3-32B-AWQ'], 'idle timeout'],
+  ['L4', 'NVIDIA L4', ['google/gemma-3-12b-it'], 'manual stop'],
+  ['H100', 'NVIDIA H100 80GB HBM3', ['deepseek-ai/DeepSeek-R1-Distill-Llama-70B', 'BAAI/bge-m3'], 'remote VM terminated'],
+  ['T4', 'Tesla T4', [], 'plugin shutdown'],
+];
+
+// About 50 days with sessions over the last four months (two on the newest day), newest first.
 function usage(withSessions) {
+  const sessions = [];
+  if (withSessions) {
+    for (let i = 0; i < 120; i++) {
+      if (i && (i * 7) % 5 >= 2) continue;
+      for (let k = i ? 1 : 2; k > 0; k--) {
+        const [gpu, device_name, models, stop_reason] = RIGS[(i + k) % RIGS.length];
+        const dur = 600 + ((i * 37 + k * 11) % 50) * 300, h = 8 + ((i + k * 5) % 12);
+        const started = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - i, h, (i * 13) % 60);
+        sessions.push({ id: `s${i}-${k}`, started_at: started.toISOString(), ended_at: new Date(started.getTime() + dur * 1000).toISOString(),
+          duration_sec: dur, gpu, device_name, models, stop_reason, cu_used: Math.round(dur / 36) / 100 * (k + 1), estimated: (i + k) % 4 === 0 });
+      }
+    }
+  }
   const daily = [];
   for (let i = 52 * 7 + NOW.getDay(); i >= 0; i--) {
-    const d = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - i);
-    const cu = withSessions && i < 120 && (i * 7) % 5 < 2 ? ((i * 13) % 9) * 0.7 : 0;
-    daily.push({ date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, cu, sessions: cu ? 1 : 0, duration_sec: cu ? 3600 : 0 });
+    const d = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - i), date = dayKey(d.toISOString());
+    const list = sessions.filter(s => dayKey(s.started_at) === date);
+    daily.push({ date, cu: list.reduce((a, s) => a + s.cu_used, 0), sessions: list.length, duration_sec: list.reduce((a, s) => a + s.duration_sec, 0) });
   }
-  const sessions = !withSessions ? [] : [
-    { id: 's1', started_at: at(0, 9, 12), ended_at: at(0, 11, 40), duration_sec: 8880, gpu: 'A100', device_name: 'NVIDIA A100-SXM4-40GB', models: ['Qwen/Qwen3-32B-AWQ'], cu_used: 30.42, stop_reason: 'idle timeout' },
-    { id: 's2', started_at: at(1, 20, 5), ended_at: at(1, 20, 48), duration_sec: 2580, gpu: 'L4', device_name: 'NVIDIA L4', models: ['google/gemma-3-12b-it'], cu_used: 1.24, stop_reason: 'manual stop' },
-    { id: 's3', started_at: at(3, 14, 30), ended_at: at(3, 18, 2), duration_sec: 12720, gpu: 'H100', device_name: 'NVIDIA H100 80GB HBM3', models: ['deepseek-ai/DeepSeek-R1-Distill-Llama-70B', 'BAAI/bge-m3'], cu_used: 64.8, estimated: true, stop_reason: 'remote VM terminated' },
-    { id: 's4', started_at: at(6, 8, 0), ended_at: at(6, 8, 9), duration_sec: 540, gpu: 'T4', device_name: 'Tesla T4', models: [], cu_used: 0.18, stop_reason: 'plugin shutdown' },
-  ];
-  const total = sessions.reduce((a, s) => a + s.cu_used, 0);
-  return { days: 365, today_cu: withSessions ? 30.42 : 0, range_cu: total, total_cu: total, session_count: sessions.length, total_sessions: sessions.length, daily, sessions };
+  const total = sessions.reduce((a, s) => a + s.cu_used, 0), today = daily[daily.length - 1].cu;
+  return { days: 365, today_cu: today, range_cu: total, total_cu: total, session_count: sessions.length, total_sessions: sessions.length, daily, sessions };
+}
+
+// Same paging as UsageStore.Report: one day (?date=) or the 7 newest days with sessions before ?before=.
+function usagePage(u, q) {
+  const date = q.get('date'), before = q.get('before');
+  if (date) return { ...u, sessions: u.sessions.filter(s => dayKey(s.started_at) === date) };
+  const days = [...new Set(u.sessions.map(s => dayKey(s.started_at)).filter(d => !before || d < before))];
+  const keep = days.slice(0, 7);
+  return { ...u, sessions: u.sessions.filter(s => keep.includes(dayKey(s.started_at))), older: days.length > 7 ? keep[6] : undefined };
 }
 
 const LOGS = ['[12:00:01] Requesting A100 runtime…', '[12:00:19] Runtime assigned: NVIDIA A100-SXM4-40GB', '[12:00:26] SSH tunnel connected', '[12:01:40] vllm serve Qwen/Qwen3-32B-AWQ --port 8000', '[12:03:12] Model ready'];
@@ -65,10 +90,11 @@ let SCENES = {
     usage: usage(true),
   },
 };
-SCENES['ready-open'] = { ...SCENES.ready, open: true };
+SCENES['ready-open'] = { ...SCENES.ready, open: true, run: () => fetchUsage(true) };
+SCENES['ready-day'] = { ...SCENES.ready, run: `selectUsageDate('${dayKey(at(5, 12, 0))}')` };
 if (dataDir) {
   const read = f => JSON.parse(readFileSync(join(dataDir, f), 'utf8'));
-  SCENES = { panel: { state: read('status.json'), usage: read('usage.json'), open: ['usageDetails'], clipTo: 'usageCard', webp: true } };
+  SCENES = { panel: { state: read('status.json'), usage: read('usage.json'), clipTo: 'usageCard', webp: true } };
 }
 
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome' });
@@ -87,7 +113,7 @@ for (const [scene, cfg] of Object.entries(SCENES)) {
         const u = new URL(route.request().url());
         const json = body => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
         if (u.pathname === '/v0/management/colab/status') return json(cfg.state);
-        if (u.pathname === '/v0/management/colab/usage') return json(cfg.usage);
+        if (u.pathname === '/v0/management/colab/usage') return json(dataDir ? cfg.usage : usagePage(cfg.usage, u.searchParams));
         if (u.pathname === '/panel.html') return route.fulfill({ contentType: 'text/html', body: panel });
         const host = `<!DOCTYPE html><html${theme === 'dark' ? ' data-theme="dark"' : ''}><head>${cpaHead}</head>`
           + '<body style="margin:0"><iframe id="p" src="/panel.html" style="border:0;width:100%;height:900px;display:block"></iframe></body></html>';
@@ -103,7 +129,8 @@ for (const [scene, cfg] of Object.entries(SCENES)) {
       }
       await page.waitForLoadState('networkidle');
       await target.waitForFunction(() => document.getElementById('phaseBadge').textContent !== '--');
-      if (cfg.open) await target.evaluate(ids => document.querySelectorAll('details').forEach(d => { d.open = !ids || ids.includes(d.id); }), cfg.open === true ? null : cfg.open);
+      if (cfg.open) await target.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+      if (cfg.run) { await target.evaluate(cfg.run); await page.waitForLoadState('networkidle'); }
       await page.waitForTimeout(300);
       const h = await target.evaluate(() => document.documentElement.scrollHeight);
       if (cpaFile) await page.evaluate(h => { document.getElementById('p').style.height = h + 'px'; }, h);

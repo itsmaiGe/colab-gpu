@@ -312,7 +312,7 @@ func TestTwoStageLifecycleHotSwitchUnloadAndFailureRecovery(t *testing.T) {
 		t.Fatalf("StopVM did not cleanly release VM: %+v unassign=%d", st, unassignCalls.Load())
 	}
 
-	rep := m.UsageReport(14, 0, false)
+	rep := m.UsageReport(14, 0, false, SessionFilter{})
 	if rep.SessionCount != 1 || len(rep.Sessions) != 1 || rep.TodayCU != 3.45 {
 		t.Fatalf("expected 1 recorded session with 3.45 CU, got %+v", rep)
 	}
@@ -324,7 +324,7 @@ func TestTwoStageLifecycleHotSwitchUnloadAndFailureRecovery(t *testing.T) {
 		t.Fatalf("expected all 3 hot-switched models recorded, got %+v", sess.Models)
 	}
 	// Verify atomic persistence to usage_history.json survives reload.
-	reloaded := newUsageStore(cfg.StateDir).Report(14, time.Now())
+	reloaded := newUsageStore(cfg.StateDir).Report(14, time.Now(), SessionFilter{})
 	if reloaded.SessionCount != 1 || reloaded.Sessions[0].CUUsed != 3.45 {
 		t.Fatalf("persisted usage history failed reload check: %+v", reloaded)
 	}
@@ -369,7 +369,7 @@ func TestUsageStoreDailyDotPlotAggregation(t *testing.T) {
 	_ = store.Record(UsageSession{StartedAt: now.Add(-2 * time.Hour).Format(time.RFC3339), EndedAt: now.Add(-1 * time.Hour).Format(time.RFC3339), DurationSec: 3600, GPU: "G4", Models: []string{"m-today-1"}, CUUsed: 7.0})
 	_ = store.Record(UsageSession{StartedAt: now.Add(-30 * time.Minute).Format(time.RFC3339), EndedAt: now.Format(time.RFC3339), DurationSec: 1800, GPU: "H100", Models: []string{"m-today-2"}, CUUsed: 5.85})
 
-	rep := store.Report(7, now)
+	rep := store.Report(7, now, SessionFilter{})
 	if len(rep.Daily) != 7 {
 		t.Fatalf("expected 7 daily buckets, got %d", len(rep.Daily))
 	}
@@ -381,12 +381,51 @@ func TestUsageStoreDailyDotPlotAggregation(t *testing.T) {
 		t.Fatalf("unexpected today bucket: %+v", todayBucket)
 	}
 	// Verify full-year Sunday-aligned 53-week GitHub-style activity heatmap window (365..371 days).
-	yearRep := store.Report(365, now)
+	yearRep := store.Report(365, now, SessionFilter{})
 	if len(yearRep.Daily) < 365 || len(yearRep.Daily) > 371 || yearRep.RangeCU != 21.1 {
 		t.Fatalf("expected Sunday-aligned 53-week buckets (365..371) with RangeCU=21.1, got len=%d range=%v", len(yearRep.Daily), yearRep.RangeCU)
 	}
 	if firstDay, err := time.Parse("2006-01-02", yearRep.Daily[0].Date); err != nil || firstDay.Weekday() != time.Sunday {
 		t.Fatalf("expected full-year heatmap to start on Sunday for clean left edge, got %q err=%v", yearRep.Daily[0].Date, err)
+	}
+}
+
+// The session list is paged by whole days that have sessions, and can be narrowed to one day.
+func TestUsageSessionPagesAndDayFilter(t *testing.T) {
+	store := newUsageStore(t.TempDir())
+	now := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)
+	// 10 days with sessions (every other day, oldest first so Record keeps newest first); 2 on the newest day.
+	for i := 18; i >= 0; i -= 2 {
+		_ = store.Record(UsageSession{StartedAt: now.AddDate(0, 0, -i).Format(time.RFC3339), GPU: "T4", CUUsed: 1})
+	}
+	_ = store.Record(UsageSession{StartedAt: now.Add(time.Hour).Format(time.RFC3339), GPU: "L4", CUUsed: 2})
+
+	first := store.Report(365, now, SessionFilter{})
+	if len(first.Sessions) != 8 || first.Sessions[0].GPU != "L4" || first.Older != "2026-11-21" {
+		t.Fatalf("first page should hold the 7 newest days (8 sessions), got %d older=%q", len(first.Sessions), first.Older)
+	}
+	rest := store.Report(365, now, SessionFilter{Before: first.Older})
+	if len(rest.Sessions) != 3 || rest.Older != "" || rest.Sessions[0].StartedAt != "2026-11-19T15:00:00Z" {
+		t.Fatalf("second page should hold the remaining 3 days, got %+v older=%q", rest.Sessions, rest.Older)
+	}
+	if rest.TotalCU != first.TotalCU || len(rest.Daily) != len(first.Daily) {
+		t.Fatalf("paging must not change totals or the heatmap")
+	}
+	day := store.Report(365, now, SessionFilter{Date: "2026-12-03"})
+	if len(day.Sessions) != 2 || day.Older != "" {
+		t.Fatalf("day filter should return both sessions of 2026-12-03, got %d", len(day.Sessions))
+	}
+
+	// Malformed dates are ignored rather than emptying the list.
+	m := newRuntimeManager(PluginConfig{StateDir: t.TempDir()}, nil)
+	_ = m.usage.Record(UsageSession{StartedAt: time.Now().Format(time.RFC3339), GPU: "T4", CUUsed: 1})
+	resp := handleManagementRequest(context.Background(), m, rpcManagementRequest{
+		Method: http.MethodGet, Path: "/v0/management/colab/usage",
+		Query: url.Values{"date": {"12/03"}, "before": {"x"}},
+	})
+	var rep UsageReport
+	if err := json.Unmarshal(resp.Body, &rep); err != nil || len(rep.Sessions) != 1 {
+		t.Fatalf("malformed date/before must be ignored, got %s err=%v", resp.Body, err)
 	}
 }
 
@@ -751,9 +790,14 @@ func TestPanelSecurityAndCPANativeIntegration(t *testing.T) {
 		"--colab-top-offset",
 		// Every fold uses the one CPA-style collapsible (chevron on the right, no counters).
 		`<details id="advDetails" class="colab-collapsible"`,
-		`<details id="usageDetails" class="colab-collapsible`,
 		`<details id="logsCard" class="card colab-collapsible`,
 		`class="colab-sessions"`,
+		// Session history is paged by day and can be narrowed by clicking a heatmap day.
+		"colab-session-day",
+		`id="btnUsageOlder"`,
+		"selectUsageDate",
+		"&before=",
+		"&date=",
 		".colab-modal",
 		"width: 520px",
 		"colab-dropdown-chevron",
@@ -1050,12 +1094,12 @@ func TestUsageReportClientTimezoneAndManagementValidation(t *testing.T) {
 	})
 
 	// Evaluate same session in UTC vs UTC+8.
-	utcRep := m.usage.Report(7, time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC))
+	utcRep := m.usage.Report(7, time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC), SessionFilter{})
 	if utcRep.TodayCU != 0 {
 		t.Fatalf("expected 0 TodayCU in UTC for 2026-12-02T22:00Z, got %v", utcRep.TodayCU)
 	}
 	cst := time.FixedZone("UTC+8", 8*3600)
-	cstRep := m.usage.Report(7, time.Date(2026, 12, 3, 9, 0, 0, 0, cst))
+	cstRep := m.usage.Report(7, time.Date(2026, 12, 3, 9, 0, 0, 0, cst), SessionFilter{})
 	if cstRep.TodayCU != 0.95 {
 		t.Fatalf("expected 0.95 TodayCU in UTC+8 for 2026-12-02T22:00Z, got %v", cstRep.TodayCU)
 	}
@@ -1260,7 +1304,7 @@ func TestCanceledBootIsReleasedRecordedAndHandshakeIsCancelable(t *testing.T) {
 	if got := st.released(); len(got) != 1 || got[0] != "ep-new" || m.ledger.Len() != 0 {
 		t.Fatalf("expected ep-new released exactly once, got %v (ledger %d)", got, m.ledger.Len())
 	}
-	if rep := m.UsageReport(7, 0, false); rep.TotalSessions != 1 || rep.Sessions[0].GPU != "T4" {
+	if rep := m.UsageReport(7, 0, false, SessionFilter{}); rep.TotalSessions != 1 || rep.Sessions[0].GPU != "T4" {
 		t.Fatalf("a boot canceled after allocation must still be recorded, got %+v", rep)
 	}
 	waitForPhase(t, m, phaseIdle)
@@ -1511,7 +1555,7 @@ func TestHFTokenAndUsageTotals(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	_ = store.Record(UsageSession{StartedAt: now.AddDate(0, 0, -30).Format(time.RFC3339), CUUsed: 2})
 	_ = store.Record(UsageSession{StartedAt: now.Format(time.RFC3339), CUUsed: 1})
-	if rep := store.Report(7, now); rep.SessionCount != 1 || rep.TotalSessions != 2 || rep.TotalCU != 3 {
+	if rep := store.Report(7, now, SessionFilter{}); rep.SessionCount != 1 || rep.TotalSessions != 2 || rep.TotalCU != 3 {
 		t.Fatalf("TotalSessions must share TotalCU's scope: %+v", rep)
 	}
 }
@@ -1716,7 +1760,7 @@ func TestSettlingDoesNotFlashPendingAndMidAssignCancelRecordsSession(t *testing.
 	_ = <-cancelDone
 
 	waitUntil(t, "mid-assign canceled VM released & recorded", func() bool {
-		return m.ledger.Len() == 0 && m.UsageReport(7, 0, false).TotalSessions >= 1
+		return m.ledger.Len() == 0 && m.UsageReport(7, 0, false, SessionFilter{}).TotalSessions >= 1
 	})
 }
 

@@ -15,7 +15,7 @@ func buildManagementRegistration() rpcManagementRegistrationResponse {
 	return rpcManagementRegistrationResponse{
 		Routes: []rpcManagementRoute{
 			{Method: http.MethodGet, Path: "colab/status", Description: "Get Colab VM state, hardware telemetry, live models, and CU balance"},
-			{Method: http.MethodGet, Path: "colab/usage", Description: "Get daily Compute Units usage and per-session history"},
+			{Method: http.MethodGet, Path: "colab/usage", Description: "Get daily Compute Units usage and one page of session history (?date= or ?before=)"},
 			{Method: http.MethodPost, Path: "colab/vm/start", Description: "Allocate a Colab GPU/CPU instance and establish SSH tunnel"},
 			{Method: http.MethodPost, Path: "colab/vm/stop", Description: "Terminate the active Colab instance and release billing"},
 			{Method: http.MethodPost, Path: "colab/model/start", Description: "Load or hot-switch a model server on the running Colab instance"},
@@ -58,7 +58,15 @@ func handleManagementRequest(ctx context.Context, mgr *RuntimeManager, req rpcMa
 		days, _ := strconv.Atoi(strings.TrimSpace(req.Query.Get("days")))
 		tzRaw := strings.TrimSpace(req.Query.Get("tz"))
 		tzOffset, tzErr := strconv.Atoi(tzRaw)
-		return jsonResp(http.StatusOK, mgr.UsageReport(days, tzOffset, tzRaw != "" && tzErr == nil))
+		day := func(key string) string { // YYYY-MM-DD or ignored
+			v := strings.TrimSpace(req.Query.Get(key))
+			if _, err := time.Parse("2006-01-02", v); err != nil {
+				return ""
+			}
+			return v
+		}
+		f := SessionFilter{Date: day("date"), Before: day("before")}
+		return jsonResp(http.StatusOK, mgr.UsageReport(days, tzOffset, tzRaw != "" && tzErr == nil, f))
 
 	case method == http.MethodPost && strings.HasSuffix(path, "/colab/vm/start"):
 		var spec VMSpec

@@ -10,7 +10,7 @@ import (
 const (
 	pluginID      = "colab-gpu"
 	pluginName    = "Colab GPU"
-	pluginVersion = "1.1.2"
+	pluginVersion = "1.1.3"
 	providerID    = "colab"
 	authFileName  = "colab-gpu.json"
 

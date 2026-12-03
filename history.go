@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +16,16 @@ const (
 	usageHistoryFile   = "usage_history.json"
 	maxStoredSessions  = 2000
 	defaultHistoryDays = 365
+	sessionPageDays    = 7 // days with sessions per page of the session list
 )
+
+// SessionFilter picks the sessions a report lists: every session of one local day (Date), or
+// the sessionPageDays most recent days that have sessions, all before Before (exclusive).
+// Both are YYYY-MM-DD in the client's timezone; empty means no constraint.
+type SessionFilter struct {
+	Date   string
+	Before string
+}
 
 // UsageSession records one completed Colab GPU/CPU VM boot-to-shutdown session.
 type UsageSession struct {
@@ -48,7 +58,8 @@ type UsageReport struct {
 	SessionCount  int            `json:"session_count"`  // sessions inside the reported range
 	TotalSessions int            `json:"total_sessions"` // all stored sessions, same scope as TotalCU
 	Daily         []DailyUsage   `json:"daily"`
-	Sessions      []UsageSession `json:"sessions"`
+	Sessions      []UsageSession `json:"sessions"`        // one page, see SessionFilter
+	Older         string         `json:"older,omitempty"` // more sessions exist: request ?before=<older>
 }
 
 // activeSessionTracker tracks in-memory telemetry for a currently running Colab VM.
@@ -160,10 +171,10 @@ func (s *UsageStore) Record(sess UsageSession) error {
 }
 
 // Report builds a daily calendar series for the past `days` days (client timezone)
-// alongside the newest-first session list. When days >= 365, aligns the start date
-// to the Sunday 52 weeks prior (365–371 days) so the GitHub-style weekly grid has
-// a clean straight left edge.
-func (s *UsageStore) Report(days int, now time.Time) UsageReport {
+// alongside one newest-first page of sessions chosen by f. When days >= 365, aligns the
+// start date to the Sunday 52 weeks prior (365–371 days) so the GitHub-style weekly grid
+// has a clean straight left edge.
+func (s *UsageStore) Report(days int, now time.Time, f SessionFilter) UsageReport {
 	if days <= 0 {
 		days = defaultHistoryDays
 	}
@@ -196,14 +207,22 @@ func (s *UsageStore) Report(days int, now time.Time) UsageReport {
 	}
 
 	var totalCU, rangeCU, todayCU float64
-	inRange := make([]UsageSession, 0, len(all))
-	for _, sess := range all {
+	inRange := 0
+	dayOf := make([]string, len(all)) // local start day per session; "" when unparseable
+	var pageDays []string
+	seenDay := map[string]bool{}
+	for i, sess := range all {
 		totalCU += sess.CUUsed
 		ts, err := time.Parse(time.RFC3339, sess.StartedAt)
 		if err != nil {
 			continue
 		}
 		dayKey := ts.In(loc).Format("2006-01-02")
+		dayOf[i] = dayKey
+		if f.Date == "" && (f.Before == "" || dayKey < f.Before) && !seenDay[dayKey] {
+			seenDay[dayKey] = true
+			pageDays = append(pageDays, dayKey)
+		}
 		if dayKey == todayKey {
 			todayCU += sess.CUUsed
 		}
@@ -212,7 +231,26 @@ func (s *UsageStore) Report(days int, now time.Time) UsageReport {
 			daily[idx].Sessions++
 			daily[idx].DurationSec += sess.DurationSec
 			rangeCU += sess.CUUsed
-			inRange = append(inRange, sess)
+			inRange++
+		}
+	}
+
+	// Pages always hold whole days, so a day's sessions are never split across pages.
+	older := ""
+	if f.Date != "" {
+		pageDays = []string{f.Date}
+	} else {
+		slices.Sort(pageDays)
+		slices.Reverse(pageDays)
+		if len(pageDays) > sessionPageDays {
+			pageDays = pageDays[:sessionPageDays]
+			older = pageDays[sessionPageDays-1]
+		}
+	}
+	page := []UsageSession{}
+	for i, sess := range all {
+		if dayOf[i] != "" && slices.Contains(pageDays, dayOf[i]) {
+			page = append(page, sess)
 		}
 	}
 
@@ -221,10 +259,11 @@ func (s *UsageStore) Report(days int, now time.Time) UsageReport {
 		TodayCU:       roundCU(todayCU),
 		RangeCU:       roundCU(rangeCU),
 		TotalCU:       roundCU(totalCU),
-		SessionCount:  len(inRange),
+		SessionCount:  inRange,
 		TotalSessions: len(all),
 		Daily:         daily,
-		Sessions:      inRange,
+		Sessions:      page,
+		Older:         older,
 	}
 }
 
