@@ -20,7 +20,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/panel-light.webp" alt="控制面板" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.webp">
+    <img src="docs/panel-light.webp" alt="控制面板" width="100%">
+  </picture>
 </p>
 
 ## 简介
