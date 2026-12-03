@@ -188,6 +188,7 @@ ledger.go       实例台账
 history.go      用量记录
 panel_ui.go     控制面板
 docs/           图标、截图
+scripts/        面板截图检查（开发用，不参与编译）
 ```
 
 ## English

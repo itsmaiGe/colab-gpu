@@ -749,8 +749,11 @@ func TestPanelSecurityAndCPANativeIntegration(t *testing.T) {
 	for _, required := range []string{
 		"adoptCPAHost",
 		"--colab-top-offset",
-		`<details id="advDetails"`,
-		`<details id="usageDetails"`,
+		// Every fold uses the one CPA-style collapsible (chevron on the right, no counters).
+		`<details id="advDetails" class="colab-collapsible"`,
+		`<details id="usageDetails" class="colab-collapsible`,
+		`<details id="logsCard" class="card colab-collapsible`,
+		`class="colab-sessions"`,
 		".colab-modal",
 		"width: 520px",
 		"colab-dropdown-chevron",
@@ -777,7 +780,7 @@ func TestPanelSecurityAndCPANativeIntegration(t *testing.T) {
 	if strings.Contains(panelHTML, "<select") {
 		t.Fatalf("panel HTML must not use native <select> elements")
 	}
-	for _, forbidden := range []string{"qwen3.5-35b-a3b", "cpu-selftest", "profileSelect", "profileModal", "globalError", "btnRefresh", "jackpot", "holo", "btnPreviewCard", "topTierGPUName", colabOAuthClientSecret} {
+	for _, forbidden := range []string{"qwen3.5-35b-a3b", "cpu-selftest", "profileSelect", "profileModal", "globalError", "btnRefresh", "jackpot", "holo", "btnPreviewCard", "topTierGPUName", "usageDetailsCount", "logsCount", "colab-details", "▸", colabOAuthClientSecret} {
 		if strings.Contains(strings.ToLower(panelHTML), strings.ToLower(forbidden)) {
 			t.Fatalf("panel HTML must not contain %q", forbidden)
 		}

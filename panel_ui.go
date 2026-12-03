@@ -184,16 +184,25 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
 /* Matches CPA's <Modal width={520}> contract */
 .colab-modal { width: 520px !important; max-width: 100% !important; }
 .colab-runner-bar { display: flex; flex-wrap: wrap; gap: 8px; }
-.colab-details { display: block; margin-top: 6px; border-top: 1px solid var(--border-color); padding-top: 12px; }
-.colab-details > summary { cursor: pointer; user-select: none; font-size: 13px; font-weight: 600; color: var(--text-secondary); list-style: none; display: inline-flex; align-items: center; gap: 6px; }
-.colab-details > summary::-webkit-details-marker { display: none; }
-.colab-details > summary::before { content: "▸"; font-size: 11px; transition: transform .15s; display: inline-block; }
-.colab-details[open] > summary::before { transform: rotate(90deg); }
-.colab-details > summary:hover { color: var(--text-primary); }
-.colab-adv-body { margin-top: 14px; }
+/* The only collapsible: CPA's Collapsible (bordered box, chevron on the right). Any
+   <details class="colab-collapsible"> gets it; the first element after <summary> is the body. */
+.colab-collapsible { border: 1px solid var(--border-color); border-radius: var(--radius-md, 8px); background: var(--bg-primary); overflow: hidden; }
+.colab-collapsible > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; font-size: 13px; font-weight: 500; color: var(--text-primary); cursor: pointer; user-select: none; list-style: none; }
+.colab-collapsible > summary::-webkit-details-marker { display: none; }
+.colab-collapsible > summary:hover { background: color-mix(in srgb, var(--accent-bg, var(--bg-tertiary)) 35%, transparent); }
+.colab-collapsible > summary:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+.colab-collapsible > summary::after { content: ""; width: 16px; height: 16px; flex-shrink: 0; background: var(--muted-foreground, var(--text-secondary)); transition: transform .2s ease-out;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.colab-collapsible[open] > summary::after { transform: rotate(180deg); }
+.colab-collapsible > summary + * { border-top: 1px solid var(--border-color); }
+.colab-collapsible-body { padding: 14px; }
+.colab-chart-wrap + .colab-collapsible { margin-top: 12px; }
+/* A whole card can be the collapsible; its summary is then the card header. */
+.card.colab-collapsible { padding: 0; border-radius: 12px; }
+.card.colab-collapsible > summary { margin: 0; padding: 18px 24px; }
 .colab-foot { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
 .colab-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.colab-log { margin: 12px 0 0; padding: 12px; border-radius: 8px; background: var(--bg-secondary); border: 1px solid var(--border-color); font-size: 12px; line-height: 1.55; max-height: 240px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; color: var(--text-secondary); }
+.colab-log { margin: 0; padding: 12px 24px; background: var(--bg-secondary); font-size: 12px; line-height: 1.55; max-height: 240px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; color: var(--text-secondary); }
 .colab-link { margin: 10px 0; padding: 10px 12px; border-radius: 8px; background: var(--bg-secondary); border: 1px solid var(--border-color); font-size: 12px; word-break: break-all; }
 .colab-link a { color: var(--primary-color); text-decoration: none; }
 .colab-link a:hover { text-decoration: underline; }
@@ -222,7 +231,17 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
 .colab-hm-cell:hover { stroke: var(--text-primary) !important; stroke-width: 1.5 !important; filter: brightness(1.06); }
 .colab-chart-tip { position: absolute; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: var(--text-primary); color: var(--bg-primary); font-size: 12px; font-weight: 500; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -10px; opacity: 0; transition: opacity .12s; z-index: 20; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
 .colab-chart-tip.show { opacity: 1; }
-.colab-session-list { margin-top: 12px; max-height: 360px; overflow-y: auto; }
+/* Session history: one line per session, columns aligned across rows */
+.colab-sessions { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 16px; max-height: 360px; overflow-y: auto; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.colab-session { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; padding: 8px 14px; }
+.colab-session + .colab-session { border-top: 1px solid var(--border-color); }
+.colab-session-title { color: var(--text-primary); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.colab-session-cu { color: var(--text-primary); font-weight: 600; text-align: right; }
+@media (max-width: 640px) {
+  .colab-sessions { display: block; }
+  .colab-session { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .colab-session-title { order: -1; flex-basis: 100%; }
+}
 .colab-hidden { display: none !important; }
 </style>
 </head>
@@ -357,9 +376,9 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
             </div>
           </div>
 
-          <details id="advDetails" class="colab-details">
-            <summary data-i18n="adv"></summary>
-            <div class="colab-adv-body colab-grid">
+          <details id="advDetails" class="colab-collapsible">
+            <summary><span data-i18n="adv"></span></summary>
+            <div class="colab-collapsible-body colab-grid">
               <div class="form-group" style="margin-bottom:0">
                 <label data-i18n="port" for="portInput"></label>
                 <input id="portInput" class="input colab-input colab-mono" type="number" min="1" max="65535" value="8000">
@@ -403,19 +422,17 @@ html.cpa-embedded .colab-shell { padding-top: var(--colab-top-offset, 76px) !imp
         <svg id="usageChart" class="colab-chart-svg" role="img" aria-label="Daily Compute Units Activity"></svg>
         <div id="usageTip" class="colab-chart-tip colab-mono"></div>
       </div>
-      <details id="usageDetails" class="colab-details colab-hidden">
-        <summary><span data-i18n="usageDetails"></span> <span id="usageDetailsCount" class="pill colab-mono">0</span></summary>
-        <div id="usageSessions" class="item-list colab-session-list"></div>
+      <details id="usageDetails" class="colab-collapsible colab-hidden">
+        <summary><span data-i18n="usageDetails"></span></summary>
+        <div id="usageSessions" class="colab-sessions"></div>
       </details>
     </section>
 
     <!-- Logs (hidden when empty) -->
-    <section id="logsCard" class="card colab-hidden">
-      <details id="logsDetails" class="colab-details" style="border-top:0;padding-top:0;margin-top:0">
-        <summary><span data-i18n="logs"></span> <span id="logsCount" class="pill colab-mono">0</span></summary>
-        <pre id="logBox" class="colab-log colab-mono"></pre>
-      </details>
-    </section>
+    <details id="logsCard" class="card colab-collapsible colab-hidden">
+      <summary class="card-header"><span data-i18n="logs" class="title"></span></summary>
+      <pre id="logBox" class="colab-log colab-mono"></pre>
+    </details>
   </div>
 </main>
 
@@ -615,15 +632,6 @@ function h(tag, cls, text) {
 
 function addPill(container, text, mono) {
   container.appendChild(h('span', 'pill' + (mono ? ' colab-mono' : ''), text));
-}
-
-// One list row: title + subtitle on the left, a single action element on the right.
-function itemRow(title, titleCls, sub, action) {
-  const row = h('div', 'item-row'), meta = h('div', 'item-meta'), actions = h('div', 'item-actions');
-  meta.append(h('div', titleCls, title), h('div', 'item-subtitle', sub));
-  actions.appendChild(action);
-  row.append(meta, actions);
-  return row;
 }
 
 function closeAllDropdowns() {
@@ -1006,7 +1014,11 @@ function renderState(s) {
       cp.type = 'button';
       cp.onclick = () => copyText(m.id).then(() => toast(t('copied') + ': ' + m.id));
       const sub = [s.runner, s.port ? ('127.0.0.1:' + s.port) : '', m.type].filter(Boolean).join(' · ');
-      return itemRow(m.id, 'item-title colab-mono', sub, cp);
+      const row = h('div', 'item-row'), meta = h('div', 'item-meta'), actions = h('div', 'item-actions');
+      meta.append(h('div', 'item-title colab-mono', m.id), h('div', 'item-subtitle', sub));
+      actions.appendChild(cp);
+      row.append(meta, actions);
+      return row;
     }));
   }
   show('liveModelsList', hasLive);
@@ -1017,11 +1029,10 @@ function renderState(s) {
   if (hasLogs) {
     const box = $('logBox');
     const atBottom = $('logsCard').classList.contains('colab-hidden') || (box.scrollHeight - box.scrollTop - box.clientHeight < 36);
-    $('logsCount').textContent = String(s.logs.length);
     show('logsCard', true);
     box.textContent = s.logs.join('\n');
     if (atBottom) box.scrollTop = box.scrollHeight;
-    if (vmBooting || modelLoading) $('logsDetails').open = true;
+    if (vmBooting || modelLoading) $('logsCard').open = true;
   }
   show('logsCard', hasLogs);
 
@@ -1086,17 +1097,20 @@ function renderUsage(rep) {
   renderUsageHeatmap(r.daily || []);
 
   const sessions = r.sessions || [];
-  $('usageDetailsCount').textContent = String(sessions.length);
   show('usageDetails', sessions.length);
   if (!sessions.length) $('usageDetails').open = false;
   const reasons = t('stopReasons') || {};
   $('usageSessions').replaceChildren(...sessions.map(s => {
     const gpuLabel = s.device_name ? (s.device_name + (s.gpu && !s.device_name.includes(s.gpu) ? (' (' + s.gpu + ')') : '')) : (s.gpu || 'Colab VM');
     const modelLabel = (s.models && s.models.length) ? s.models.join(', ') : t('noModelLoaded');
-    const timeRange = formatShortTime(s.started_at) + (s.ended_at ? (' – ' + formatClock(s.ended_at)) : '');
-    const sub = [timeRange, formatDuration(s.duration_sec), reasons[s.stop_reason] || s.stop_reason || ''].filter(Boolean).join(' · ');
-    const cu = h('span', 'pill colab-mono', (s.estimated ? '~' : '') + (s.cu_used || 0).toFixed(2) + ' CU');
-    return itemRow(gpuLabel + ' · ' + modelLabel, 'item-title', sub, cu);
+    const row = h('div', 'colab-session'), title = h('span', 'colab-session-title', gpuLabel + ' · ' + modelLabel);
+    title.title = title.textContent;
+    row.append(
+      h('span', '', formatShortTime(s.started_at) + (s.ended_at ? (' – ' + formatClock(s.ended_at)) : '')),
+      title,
+      h('span', '', [formatDuration(s.duration_sec), reasons[s.stop_reason] || s.stop_reason || ''].filter(Boolean).join(' · ')),
+      h('span', 'colab-session-cu', (s.estimated ? '~' : '') + (s.cu_used || 0).toFixed(2) + ' CU'));
+    return row;
   }));
 }
 
