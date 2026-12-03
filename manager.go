@@ -390,6 +390,10 @@ func (m *RuntimeManager) SyncHostAuth() {
 	}
 }
 
+// errNoComputeUnits is returned by StartVM when the Colab Compute Units balance is 0.
+// The panel matches this text to show a localized message.
+var errNoComputeUnits = errors.New("no Colab Compute Units left (balance 0); top up before starting a GPU")
+
 // StartVM (Stage 1) allocates a Colab GPU/CPU VM, establishes /colab/ssh, probes hardware,
 // and transitions to phaseOnline so the user sees the real GPU/VRAM before choosing a model.
 func (m *RuntimeManager) StartVM(spec VMSpec) error {
@@ -403,6 +407,14 @@ func (m *RuntimeManager) StartVM(spec VMSpec) error {
 	}
 	if !m.colab.HasAuth() {
 		return errors.New("Google Colab OAuth not connected")
+	}
+	// Refuse to boot on an empty Compute Units balance. If the balance cannot be read,
+	// starting is still allowed so a flaky ccu-info call never blocks the user.
+	ccuCtx, ccuCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ccu, ccuErr := m.colab.GetCCUInfo(ccuCtx, true)
+	ccuCancel()
+	if ccuErr == nil && ccu != nil && ccu.CurrentBalance <= 0 {
+		return errNoComputeUnits
 	}
 
 	m.mu.Lock()
@@ -480,7 +492,7 @@ func (m *RuntimeManager) bootVMSequence(ctx context.Context, gen uint64, spec VM
 	// Snapshot pre-boot CU balance for accurate session usage accounting.
 	var startBalCU float64
 	var hasStartBal bool
-	if ccu, err := m.colab.GetCCUInfo(ctx, true); err == nil && ccu != nil {
+	if ccu, err := m.colab.GetCCUInfo(ctx, false); err == nil && ccu != nil {
 		startBalCU = ccu.CurrentBalance
 		hasStartBal = true
 	}

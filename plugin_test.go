@@ -763,8 +763,6 @@ func TestPanelSecurityAndCPANativeIntegration(t *testing.T) {
 		"colab/usage",
 		"renderUsageHeatmap",
 		"usageSessions",
-		"showJackpotCard",
-		"colab-holo-card",
 		"notice_seq",
 		// Reuses the CPA login ("Remember password") so another browser needs no second key.
 		"'cli-proxy-auth'",
@@ -779,7 +777,7 @@ func TestPanelSecurityAndCPANativeIntegration(t *testing.T) {
 	if strings.Contains(panelHTML, "<select") {
 		t.Fatalf("panel HTML must not use native <select> elements")
 	}
-	for _, forbidden := range []string{"qwen3.5-35b-a3b", "cpu-selftest", "profileSelect", "profileModal", "globalError", "btnRefresh", colabOAuthClientSecret} {
+	for _, forbidden := range []string{"qwen3.5-35b-a3b", "cpu-selftest", "profileSelect", "profileModal", "globalError", "btnRefresh", "jackpot", "holo", "btnPreviewCard", "topTierGPUName", colabOAuthClientSecret} {
 		if strings.Contains(strings.ToLower(panelHTML), strings.ToLower(forbidden)) {
 			t.Fatalf("panel HTML must not contain %q", forbidden)
 		}
@@ -1898,5 +1896,38 @@ func TestFormatElapsed(t *testing.T) {
 		if got := formatElapsed(d); got != want {
 			t.Errorf("formatElapsed(%s) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+func TestStartVMRefusesEmptyComputeUnits(t *testing.T) {
+	var assignCalls atomic.Int32
+	colabSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/tun/m/ccu-info":
+			_, _ = w.Write([]byte(")]}'\n" + `{"currentBalance":0,"assignmentsCount":0}`))
+		case strings.HasPrefix(r.URL.Path, "/tun/m/assign"):
+			assignCalls.Add(1)
+			http.NotFound(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer colabSrv.Close()
+
+	m := newRuntimeManager(PluginConfig{StateDir: t.TempDir(), DefaultGPU: "T4"}, nil)
+	m.colab.colabBaseURL = colabSrv.URL
+	m.colab.token = &OAuthToken{AccessToken: "tok", RefreshToken: "ref", ExpiresIn: 3600, ObtainedAt: float64(time.Now().Unix())}
+
+	if err := m.StartVM(VMSpec{GPU: "T4"}); !errors.Is(err, errNoComputeUnits) {
+		t.Fatalf("expected errNoComputeUnits, got %v", err)
+	}
+	if got := m.Status(context.Background(), false).Phase; got != phaseIdle {
+		t.Fatalf("phase must stay idle, got %q", got)
+	}
+	if n := assignCalls.Load(); n != 0 {
+		t.Fatalf("must not request a runtime with 0 CU, got %d assign calls", n)
+	}
+	if !strings.Contains(panelHTML, "no Colab Compute Units left") {
+		t.Fatalf("panel must localize the empty-balance error")
 	}
 }

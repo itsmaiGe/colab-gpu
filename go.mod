@@ -1,4 +1,4 @@
-module github.com/colab-gpu/cpa-plugin-colab-gpu
+module github.com/itsmaiGe/colab-gpu
 
 go 1.24.0
 

@@ -162,8 +162,8 @@ func buildRegistration() rpcRegistration {
 		Metadata: rpcMetadata{
 			Name:             pluginName,
 			Version:          pluginVersion,
-			Author:           "colab-gpu",
-			GitHubRepository: "https://github.com/colab-gpu/cpa-plugin-colab-gpu",
+			Author:           "itsmaiGe",
+			GitHubRepository: "https://github.com/itsmaiGe/colab-gpu",
 			Logo:             colabLogoDataURI,
 			ConfigFields: []rpcConfigField{
 				{

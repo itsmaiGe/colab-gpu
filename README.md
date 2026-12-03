@@ -46,6 +46,7 @@ Colab GPU 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（下�
 - **显卡**：G4、A100、H100、L4、T4、CPU；`AUTO` 依次尝试 G4 → A100 → H100
 - **引擎**：vLLM、SGLang、Ollama，或自定义启动命令
 - **自动关机**：默认 20 分钟没有请求就关机，有请求在处理时不会关
+- **余额保护**：计算单元余额为 0 时不开机，面板直接提示
 - **用量记录**：记录每次开机的显卡、模型、时长和消耗的计算单元，按天显示
 - **控制面板**：嵌在 CPA 管理页里，跟随 CPA 的深浅色和语言
 
@@ -125,7 +126,7 @@ CGO_ENABLED=1 go build -buildmode=c-shared -trimpath -ldflags="-s -w" -o colab-g
 
 [Colab 的规则](https://research.google.com/colaboratory/faq.html)规定：免费用户，或付费但余额为零时，不允许通过 SSH 等方式远程使用运行时，这类运行时可能被直接终止。插件正是通过 SSH 连接运行时，所以：
 
-1. **使用付费计划，并保持计算单元余额大于 0**
+1. **使用付费计划，并保持计算单元余额大于 0**（余额为 0 时插件会拒绝开机）
 2. **只供自己使用**，不要把接口开放给他人
 3. 不用多个账号轮换，不运行挖矿、P2P 等规则禁止的任务
 
@@ -195,6 +196,7 @@ docs/           图标、截图
 
 - Connects through Colab's official `/colab/ssh` channel, signs in the same way as Google's [colab CLI](https://github.com/googlecolab/google-colab-cli); no ngrok, no open ports
 - Boot first, then load, switch or unload models without releasing the GPU
+- Refuses to start when the Compute Unit balance is 0
 - Idle auto-shutdown, and leftover runtimes are released after a CPA restart
 - Daily Compute Unit usage in a built-in panel that follows CPA's theme
 
